@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),http=require('node:http'),{execFile}=require('node:child_process'),{promisify}=require('node:util');
 const {createRenderer}=require('../apps/local-api/infrastructure/background-renderer'),{createStore}=require('../apps/local-api/repositories/manual-store'),{createQueueStore}=require('../apps/local-api/repositories/work-queue-store'),{createRunner}=require('../apps/local-api/queue/work-queue-runner'),C=require('../app/public/manual-core');
-const ROOT=path.resolve(__dirname,'..'),execute=promisify(execFile),python=path.join(ROOT,'.venv-sam2/Scripts/python.exe'),delay=ms=>new Promise(r=>setTimeout(r,ms));
+const ROOT=path.resolve(__dirname,'..'),execute=promisify(execFile),python=(process.env.ATELIER_TEST_PYTHON||path.join(ROOT,'.venv-sam2/Scripts/python.exe')),delay=ms=>new Promise(r=>setTimeout(r,ms));
 test('real background renderer preserves pixels and recovers committed exports without duplicates',{timeout:90000},async()=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'atelier-render-'));let renderer,runner,server;
  try{
@@ -18,4 +18,39 @@ test('real background renderer preserves pixels and recovers committed exports w
   let renderCalls=0,failAfterCommit=true;const render=renderer.render;renderer.render=async(...args)=>{renderCalls++;return render(...args);};const exporting=store.exportImage;store.exportImage=async(...args)=>{const value=await exporting(...args);if(failAfterCommit){failAfterCommit=false;throw Error('Simulated interruption after commit');}return value;};
   const queues=createQueueStore(root),q=await queues.action({action:'create',kind:'manual-color',items:[{name:'Source',payload:{asset,adjustments:C.defaults()}}]});await queues.action({action:'start',id:q.id});runner=createRunner(root,{store:queues,manualStore:store,renderer,ai:()=>{throw Error('No AI expected');}});await runner.tick();assert.equal((await queues.get(q.id)).status,'paused');await queues.action({action:'start',id:q.id});await runner.tick();const done=await queues.get(q.id);assert.equal(done.status,'completed');assert.equal(renderCalls,1);assert.equal((await fs.readdir(path.join(root,'workspace/outputs/manual'))).length,1);assert.equal((await store.list()).length,1);
  }finally{if(runner)await runner.stop();else renderer?.stop();if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}for(let n=0;n<40;n++){const entries=await fs.readdir(path.join(root,'workspace/runtime')).catch(()=>[]);if(!entries.length)break;await delay(150);}assert(root.startsWith(path.resolve(os.tmpdir())+path.sep));await fs.rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:300});}
+});
+
+test('renderer retries once and rejects a late response from the old browser',async t=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'atelier-retry-'));
+ const children=[];
+ t.mock.method(require('node:child_process'),'spawn',(_exe,args)=>{
+   const child=new (require('node:events').EventEmitter)();
+   child.token=args[2].split('#')[1];
+   children.push(child);
+   return child;
+ });
+ const filename=require.resolve('../apps/local-api/infrastructure/background-renderer');
+ const original=require.cache[filename];
+ delete require.cache[filename];
+ const renderer=require(filename).createRenderer(root,'http://localhost',{browser:'mock'});
+ require.cache[filename]=original;
+ try{
+   const pending=renderer.render({name:'test'});
+   const first=renderer.work(children[0].token);
+   children[0].emit('exit',1);
+   const second=renderer.work(children[1].token);
+   assert.notEqual(first.id,second.id);
+   assert.equal(renderer.work(children[1].token),null);
+   assert.throws(()=>renderer.complete({token:children[0].token,id:first.id,data:'data:image/png;base64,AA=='}));
+   renderer.complete({token:children[1].token,id:second.id,data:'data:image/png;base64,AA=='});
+   assert.equal(await pending,'data:image/png;base64,AA==');
+   const failure=renderer.render({});
+   children[1].emit('exit',1);
+   children[2].emit('exit',1);
+   await assert.rejects(failure,/background-render.log/);
+   assert.equal(children.length,3);
+ }finally{
+   renderer.stop();
+   await fs.rm(root,{recursive:true,force:true,maxRetries:4,retryDelay:100});
+ }
 });

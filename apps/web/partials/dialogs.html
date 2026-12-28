@@ -70,6 +70,18 @@
     <div class="button-row"><button id="applyPromptAssistButton" class="primary">Áp dụng bản nháp</button><button id="copyPromptAssistButton">Sao chép</button><button id="keepPromptAssistButton">Giữ nội dung hiện tại</button></div>
   </dialog>
 
+  <dialog id="restartAppDialog" class="safe-exit-dialog" aria-labelledby="restartAppTitle">
+    <form method="dialog">
+      <h2 id="restartAppTitle">Khởi động lại AI Atelier?</h2>
+      <p>Studio và dịch vụ xử lý ảnh sẽ khởi động lại. Tab này sẽ tự kết nối khi ứng dụng sẵn sàng.</p>
+      <p id="restartAppStatus" role="status" aria-live="polite"></p>
+      <div class="button-row">
+        <button id="confirmRestartApp" class="primary" type="button">Khởi động lại</button>
+        <button id="cancelRestartApp" type="submit" autofocus>Quay lại</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="safeExitDialog" class="safe-exit-dialog" aria-labelledby="safeExitTitle">
     <form method="dialog">
       <div class="safe-exit-icon" aria-hidden="true">⏻</div>

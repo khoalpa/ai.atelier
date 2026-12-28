@@ -1,9 +1,9 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),{execFile}=require('node:child_process'),{promisify}=require('node:util');
 const C=require('../app/public/manual-core'),{createStore}=require('../apps/local-api/repositories/manual-store'),exec=promisify(execFile),ROOT=path.resolve(__dirname,'..');
 test('manual projects validate assets, keep immutable revisions, reject stale writes, and publish exact exports',async()=>{
-  const root=await fs.mkdtemp(path.join(os.tmpdir(),'atelier-manual-'));const store=createStore(root,{python:path.join(ROOT,'.venv-sam2','Scripts','python.exe'),script:path.join(ROOT,'scripts','manual-image-io.py')});
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'atelier-manual-'));const store=createStore(root,{python:(process.env.ATELIER_TEST_PYTHON||path.join(ROOT,'.venv-sam2','Scripts','python.exe')),script:path.join(ROOT,'scripts','manual-image-io.py')});
   try{
-    const file=path.join(root,'fixture.png');await exec(path.join(ROOT,'.venv-sam2','Scripts','python.exe'),['-c',"from PIL import Image; import sys; im=Image.new('RGBA',(32,24),(30,90,180,128)); im.save(sys.argv[1])",file],{windowsHide:true});
+    const file=path.join(root,'fixture.png');await exec((process.env.ATELIER_TEST_PYTHON||path.join(ROOT,'.venv-sam2','Scripts','python.exe')),['-c',"from PIL import Image; import sys; im=Image.new('RGBA',(32,24),(30,90,180,128)); im.save(sys.argv[1])",file],{windowsHide:true});
     const encoded='data:image/png;base64,'+(await fs.readFile(file)).toString('base64'),asset=await store.importAsset({data:encoded,name:'fixture.png',sourceId:'fixture'});assert.equal(asset.width,32);assert.equal(asset.height,24);
     assert.deepEqual(await store.importAsset({data:encoded,name:'fixture.png',sourceId:'fixture'}),asset);
     const doc=C.create(asset);const first=await store.save({name:'First',document:doc});assert.equal(first.revision,1);

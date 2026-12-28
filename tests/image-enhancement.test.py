@@ -59,6 +59,30 @@ class EnhancementTests(unittest.TestCase):
         keep=np.asarray(protect.resize((256,192),Image.Resampling.NEAREST))>0
         np.testing.assert_array_equal(result[keep],baseline[keep])
         self.assertEqual(r['metrics']['preservationReference'],'lanczos-2x')
+    def test_removal_residue_preview_matches_apply_and_protects_pixels(self):
+        self.array = np.full((320, 400, 3), 180, dtype=np.uint8)
+        self.array[65:100, 90:115] = 125
+        self.array[270:282, 350:370] = 125
+        Image.fromarray(self.array).save(self.source)
+        selected = Image.new('L', (400, 320))
+        ImageDraw.Draw(selected).rectangle((85, 60, 120, 105), fill=255)
+        ImageDraw.Draw(selected).rectangle((345, 265, 375, 287), fill=255)
+        protected = Image.new('L', selected.size)
+        ImageDraw.Draw(protected).rectangle((85, 60, 89, 105), fill=255)
+        keep = (np.asarray(selected) == 0) | (np.asarray(protected) > 0)
+        for mode in ('blend', 'patch'):
+            with self.subTest(mode=mode):
+                request = dict(method='removal-residue', residueMode=mode, scope='all',
+                               editableMask=encoded(selected), protectedDetailMask=encoded(protected))
+                preview = self.run_image(**request, preview=True)
+                full = self.result(self.run_image(**request))
+                x, y, right, bottom = preview['results'][0]['crop']
+                np.testing.assert_array_equal(self.result(preview), full[y:bottom, x:right])
+                np.testing.assert_array_equal(full[keep], self.array[keep])
+                self.assertGreater(float(full[75:90, 95:110].mean()), 170)
+                self.assertGreater(float(full[273:279, 355:365].mean()), 170)
+        with self.assertRaises(ValueError):
+            self.run_image(method='removal-residue', scope='all')
     def test_alpha_preserved(self):
         rgba=Image.fromarray(self.array).convert('RGBA');alpha=Image.linear_gradient('L').resize(rgba.size);rgba.putalpha(alpha);rgba.save(self.source)
         for method in ('light','ai2x'):

@@ -1,8 +1,12 @@
 	  <!-- Cải thiện ảnh -->
       <section id="studioEnhancePanel" class="studio-task-panel enhance-panel" hidden aria-label="Cải thiện ảnh">
-        <label>Cách cải thiện<select id="enhanceMethod"><optgroup label="Cải thiện ảnh"><option value="light">Cải thiện nhẹ · giữ kích thước</option><option value="ai2x">Phóng lớn AI 2×</option></optgroup><optgroup label="Làm mịn &amp; sửa da"><option value="skin-smooth">Làm mịn da tự nhiên</option><option value="skin-heal">Xóa khuyết điểm nhỏ</option><option value="skin-ai">Sửa vùng da bằng AI</option><option value="skin-edge">Làm rõ viền da</option></optgroup></select></label>
+        <label>Cách cải thiện<select id="enhanceMethod"><optgroup label="Cải thiện ảnh"><option value="light">Cải thiện nhẹ · giữ kích thước</option><option value="removal-residue">Xóa vệt sót</option><option value="ai2x">Phóng lớn AI 2×</option></optgroup><optgroup label="Làm mịn &amp; sửa da"><option value="skin-smooth">Làm mịn da tự nhiên</option><option value="skin-heal">Xóa khuyết điểm nhỏ</option><option value="skin-ai">Sửa vùng da bằng AI</option><option value="skin-edge">Làm rõ viền da</option></optgroup><optgroup label="Tái tạo"><option value="body-reconstruct">Tái tạo cơ thể</option></optgroup></select></label>
         <label id="enhanceProfileRow">Loại ảnh<select id="enhanceProfile"><option value="product">Ảnh sản phẩm · ưu tiên màu và chất liệu</option><option value="portrait">Ảnh người mẫu · xử lý nhẹ</option><option value="general">Ảnh tổng thể</option></select></label>
         <label id="enhanceLevelRow"><span id="enhanceLevelLabel">Mức độ</span><select id="enhanceLevel"><option value="light">Nhẹ</option><option value="balanced" selected>Cân bằng</option><option value="strong">Mạnh</option></select></label>
+        <div id="residueControls" hidden>
+          <label>Cách xử lý<select id="residueMode"><option value="blend">Hòa nền</option><option value="patch">Vá lại nền</option></select></label>
+          <details id="residueReference" hidden><summary>Vùng xóa lần trước</summary><p>Trắng là vùng đã xóa. Tô riêng phần còn sót trên ảnh, kể cả bên ngoài vùng trắng.</p><img id="residueReferenceImage" alt="Bản đồ vùng xóa trước đó" style="max-width:100%;max-height:220px"></details>
+        </div>
         <div id="skinRetouchControls" hidden>
           <label for="skinSmooth">Mức làm mịn <output id="skinSmoothValue">35%</output><input id="skinSmooth" type="range" min="0" max="100" value="35" step="1"></label>
           <label class="skin-texture-toggle"><input id="skinPreserveTexture" type="checkbox" checked>Giữ vân da tự nhiên</label>

@@ -147,12 +147,12 @@
 
 /* Keep the image and its mask in the same coordinate space while zooming. */
 #canvasWrap>#editorCanvas{max-width:none;max-height:none;flex:none;touch-action:none;transform-origin:center;}
-.editor-zoom-controls{position:absolute;top:10px;left:10px;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:5px;max-width:calc(100% - 20px);padding:6px;border:1px solid var(--line);border-radius:9px;background:var(--surface);box-shadow:0 2px 12px #0004;}
+.editor-zoom-controls{display:flex;flex:0 0 auto;flex-wrap:wrap;align-items:center;gap:5px;padding:6px;border-bottom:1px solid var(--line);background:var(--surface);}
 .editor-zoom-controls button{padding:5px 9px;font-size:11px;}
 .editor-zoom-controls output{min-width:45px;text-align:center;font-size:11px;}
 .editor-zoom-controls small{font-size:10px;color:var(--muted);}
 .editor-zoom-controls button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);}
-#canvasWrap:has(>#editorCanvas[hidden])>.editor-zoom-controls{display:none;}
+.workspace:has(>#canvasWrap>#editorCanvas[hidden])>.editor-zoom-controls{display:none;}
 @media(max-width:560px){.editor-zoom-controls small{display:none;}}
 
 /* Keep the shared task journey to one compact row. This must stay unlayered so

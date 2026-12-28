@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image
 
 METHODS = ('skin-smooth', 'skin-heal', 'skin-ai')
+AI_METHODS = ('skin-ai',)
 MODEL = 'qwen-image-controlnet-inpainting'
 MODEL_DIR = 'models/controlnet/qwen-image-inpainting'
 
@@ -132,6 +133,69 @@ def heal(source, mask, settings, active=lambda: None, preview=None):
     return Image.fromarray(result), dict(textureDonors=donor_count)
 
 
+def body_review(source, candidate, mask, env):
+    """Reject missing/truncated arms and hands before an enhancement is published."""
+    try:
+        from services.ai.features.tryon.quality import pose_consistency
+        before = env['detect_people_pose'](source)
+        after = env['detect_people_pose'](candidate)
+    except Exception as error:
+        return dict(available=False, passed=False, issues=['Không chạy được bộ kiểm tra khung xương.'], error=type(error).__name__)
+    if not before or not after:
+        return dict(available=False, passed=False, issues=['Không nhận diện được người trước hoặc sau khi tái tạo.'])
+    original = max(before, key=lambda item: (item['box'][2]-item['box'][0])*(item['box'][3]-item['box'][1]))
+    pose = pose_consistency(original, after)
+    result = min(after, key=lambda item: sum(abs(a-b) for a,b in zip(item['box'], original['box'])))
+    source_points = np.asarray(original.get('keypoints', []), dtype=float)
+    result_points = np.asarray(result.get('keypoints', []), dtype=float)
+    selected = np.asarray(mask) > 0
+    diagonal = max(1., math.hypot(original['box'][2]-original['box'][0], original['box'][3]-original['box'][1]))
+    joints, issues, selected_hands = {}, [], set()
+    for label, index in (('khuỷu tay trái', 7), ('khuỷu tay phải', 8), ('cổ tay trái', 9), ('cổ tay phải', 10)):
+        if source_points.shape != (17, 3) or result_points.shape != (17, 3):
+            break
+        x, y = np.rint(source_points[index, :2]).astype(int)
+        radius = max(12, round(diagonal * .035))
+        y0, y1 = max(0, y-radius), min(selected.shape[0], y+radius+1)
+        x0, x1 = max(0, x-radius), min(selected.shape[1], x+radius+1)
+        if y0 >= y1 or x0 >= x1 or not selected[y0:y1, x0:x1].any():
+            continue
+        confidence = float(result_points[index, 2])
+        displacement = float(np.linalg.norm(result_points[index, :2]-source_points[index, :2]) / diagonal)
+        passed = confidence >= .25 and displacement <= .16
+        joints[label] = dict(passed=passed, confidence=round(confidence, 4), displacement=round(displacement, 4))
+        if index == 9: selected_hands.add('left')
+        if index == 10: selected_hands.add('right')
+        if not passed: issues.append(f'{label.capitalize()} bị mất hoặc lệch khỏi chuỗi cánh tay.')
+    hand_records = {}
+    if any('cổ tay' in label for label in joints):
+        hands = result.get('handKeypoints') or {}
+        source_hands = original.get('handKeypoints') or {}
+        for side in selected_hands:
+            points = hands.get(side, [])
+            q = np.asarray(points, dtype=float)
+            baseline = np.asarray(source_hands.get(side, []), dtype=float)
+            groups = [] if q.shape != (21, 3) else [int((q[1+i*4:5+i*4, 2] > .22).sum()) for i in range(5)]
+            visible = sum(count >= 3 for count in groups)
+            common = ((q[:, 2] > .22) & (baseline[:, 2] > .22)) if q.shape == baseline.shape == (21, 3) else np.zeros(0, dtype=bool)
+            movement = np.linalg.norm(q[common, :2]-baseline[common, :2], axis=1)/diagonal if common.any() else np.asarray([])
+            mean_movement = float(movement.mean()) if movement.size else None
+            max_movement = float(movement.max()) if movement.size else None
+            stable = movement.size >= 16 and mean_movement <= .018 and max_movement <= .04
+            hand_records[side] = dict(passed=visible >= 5 and stable, visibleFingers=visible,
+                                      fingerJointCoverage=groups, comparedLandmarks=int(movement.size),
+                                      meanLandmarkDisplacement=round(mean_movement, 4) if mean_movement is not None else None,
+                                      maxLandmarkDisplacement=round(max_movement, 4) if max_movement is not None else None)
+        weakest_visible = min((item['visibleFingers'] for item in hand_records.values()), default=0)
+        if weakest_visible < 5: issues.append(f'Chỉ xác nhận được {weakest_visible}/5 ngón tay rõ ràng ở bàn tay được tái tạo.')
+        if any(not item['passed'] for item in hand_records.values()):
+            issues.append('Cấu trúc các khớp ngón tay lệch quá xa so với bàn tay nguồn.')
+    passed = pose.get('accepted') is True and bool(joints) and all(item['passed'] for item in joints.values()) and not issues
+    if pose.get('accepted') is not True: issues.append('Tư thế cánh tay sau tái tạo lệch đáng kể so với ảnh nguồn.')
+    return dict(available=True, passed=passed, pose=pose, selectedJoints=joints, hands=hand_records,
+                issues=list(dict.fromkeys(issues)), requiresVisualReview=True)
+
+
 def ai(source, mask, settings, env, active, progress, preview=None):
     from services.ai.features.object_removal.service import prepare_region, restore_region
     if not configuration(env['ROOT'])['modelReady']:
@@ -144,9 +208,10 @@ def ai(source, mask, settings, env, active, progress, preview=None):
     pipe = None
     boxes = regions(mask, preview)
     for box in boxes:
-        if (np.asarray(mask.crop(box)) > 0).mean() > .65:
+        if settings['method'] == 'skin-ai' and (np.asarray(mask.crop(box)) > 0).mean() > .65:
             raise ValueError('Cần chừa da xung quanh để AI tham chiếu. Hãy tô sát vùng cần sửa.')
-    strength = {'light': .35, 'balanced': .50, 'strong': .70}[settings['level']]
+    strength = ({'light': .38, 'balanced': .50, 'strong': .62} if settings['method'] == 'body-reconstruct'
+                else {'light': .35, 'balanced': .50, 'strong': .70})[settings['level']]
     steps = math.ceil(16 / strength)
     effective = int(steps * strength)
     generated = source.copy()
@@ -164,12 +229,23 @@ def ai(source, mask, settings, env, active, progress, preview=None):
                 active()
                 progress(index * effective + step_index + 1, len(boxes) * effective)
                 return kwargs
-            prompt = prompt_text('skin.positive') if settings['preserveTexture'] else prompt_text('skin.positive').replace('fine pores, ', '')
+            if settings['method'] == 'body-reconstruct':
+                prompt = ('Photorealistic repair of the same adult person. Preserve the exact shoulder, elbow, wrist '
+                          'and hand pose from the control image. One continuous natural arm, one anatomically correct '
+                          'hand with exactly five distinct fingers attached to the wrist, natural finger lengths and '
+                          'joints. Match the visible person, skin tone, clothing, camera perspective, lighting and background.')
+                negative_prompt = ('amputated arm, truncated arm, missing forearm, missing wrist, missing hand, extra arm, '
+                                   'extra hand, extra finger, missing finger, fewer than five fingers, fused fingers, '
+                                   'webbed fingers, malformed hand, deformed anatomy, duplicate body part, changed face, '
+                                   'changed identity, changed pose, changed clothing, nudity, blur, visible inpaint boundary, text, watermark')
+            else:
+                prompt = prompt_text('skin.positive') if settings['preserveTexture'] else prompt_text('skin.positive').replace('fine pores, ', '')
+                negative_prompt = prompt_text('skin.negative')
             # Box-based seed is stable between full runs and cropped previews.
             seed = (42 + box[0] * 73856093 + box[1] * 19349663) % 2147483647
             seeds.append(seed)
             with torch.inference_mode():
-                output = env['traced_pipeline_call'](pipe, prompt=prompt, negative_prompt=prompt_text('skin.negative'),
+                output = env['traced_pipeline_call'](pipe, prompt=prompt, negative_prompt=negative_prompt,
                     control_image=region, control_mask=selection, width=region.width, height=region.height,
                     num_inference_steps=steps, true_cfg_scale=4.0, controlnet_conditioning_scale=1.0,
                     generator=torch.Generator('cpu').manual_seed(seed),
@@ -187,8 +263,15 @@ def ai(source, mask, settings, env, active, progress, preview=None):
     finally:
         del pipe
         env['release_inpaint']()
-    return generated, dict(aiRegions=len(boxes), regionBoxes=boxes, regionSeeds=seeds, model=MODEL, strength=strength,
-                           inferenceSteps=steps, prompt=prompt_text('skin.positive'), negativePrompt=prompt_text('skin.negative'))
+    metrics = dict(aiRegions=len(boxes), regionBoxes=boxes, regionSeeds=seeds, model=MODEL, strength=strength,
+                   inferenceSteps=steps, prompt=prompt, negativePrompt=negative_prompt)
+    if settings['method'] == 'body-reconstruct':
+        review = body_review(source, generated, mask, env)
+        metrics['anatomyReview'] = review
+        if not review['passed']:
+            detail = ' '.join(review.get('issues') or [])
+            raise RuntimeError('Kết quả không vượt kiểm tra giải phẫu cánh tay/bàn tay nên không được lưu. ' + detail)
+    return generated, metrics
 
 
 def process(source, mask, settings, env, active, progress, preview=None):

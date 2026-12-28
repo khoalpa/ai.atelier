@@ -21,6 +21,7 @@ VERSION = 1
 MAX_PIXELS = 16_777_216
 MAX_SIDE = 8192
 MODEL_NAME = 'RealESRGAN_x2plus'
+RESIDUE_METHOD = 'removal-residue'
 MODEL_SHA = '49fafd45f8fd7aa8d31ab2a22d14d91b536c34494a5cfe31eb5d89c2fa266abb'
 LEVELS = CatalogMap("featurePresets", 'enhancement.levels')
 PROFILES = CatalogMap("featurePresets", 'enhancement.profiles')
@@ -32,13 +33,14 @@ def model_path(root):
 
 def configuration(root):
     return dict(version=VERSION, maxPixels=MAX_PIXELS, maxSide=MAX_SIDE,
-                model=MODEL_NAME, modelReady=model_path(root).is_file(), skin=skin_retouch.configuration(root), edgeVersion=skin_edge.VERSION)
+                model=MODEL_NAME, modelReady=model_path(root).is_file(), skin=skin_retouch.configuration(root), edgeVersion=skin_edge.VERSION,
+                residueVersion=1)
 
 
 def options(body):
     result = {key: body.get(key, default) for key, default in
               [('method', 'light'), ('level', 'light'), ('profile', 'product'), ('scope', 'all')]}
-    for key, allowed in [('method', ('light', 'ai2x', skin_edge.METHOD, *skin_retouch.METHODS)), ('level', LEVELS),
+    for key, allowed in [('method', ('light', 'ai2x', RESIDUE_METHOD, skin_edge.METHOD, *skin_retouch.METHODS)), ('level', LEVELS),
                          ('profile', PROFILES), ('scope', ('all', 'selected'))]:
         if not isinstance(result[key], str) or result[key] not in allowed:
             raise ValueError('Lựa chọn cải thiện ảnh không hợp lệ: ' + key)
@@ -49,6 +51,11 @@ def options(body):
     if result['method'] == skin_edge.METHOD:
         result['scope'] = 'selected'
         result.update(skin_edge.options(body))
+    if result['method'] == RESIDUE_METHOD:
+        mode = body.get('residueMode', 'blend')
+        if mode not in ('blend', 'patch'):
+            raise ValueError('Chọn Hòa nền hoặc Vá lại nền.')
+        result.update(scope='selected', residueMode=mode)
     result['preview'] = body.get('preview', False)
     if not isinstance(result['preview'], bool):
         raise ValueError('Chế độ xem thử không hợp lệ.')
@@ -118,6 +125,24 @@ def light_candidate(source, settings):
     cap = 4 + 8 * gain
     ycc[:, :, 0] = np.rint(np.clip(luma + np.clip(delta, -cap, cap), 0, 255)).astype(np.uint8)
     return Image.fromarray(cv2.cvtColor(ycc, cv2.COLOR_YCrCb2RGB))
+
+
+def residue_candidate(source, allowed, settings, active, preview):
+    candidate = source.copy()
+    for box in skin_retouch.regions(allowed, preview):
+        active()
+        rgb = np.asarray(source.crop(box))
+        mask = np.asarray(allowed.crop(box))
+        if np.count_nonzero(mask) > mask.size * .65:
+            raise ValueError('Tô sát vệt sót và chừa đủ nền sạch xung quanh để tham chiếu.')
+        radius = {'light': 3, 'balanced': 5, 'strong': 7}[settings['level']]
+        filled = cv2.inpaint(rgb, mask, radius, cv2.INPAINT_TELEA)
+        if settings['residueMode'] == 'blend':
+            # Retain restrained fine texture from the source while replacing the color and tone.
+            detail = rgb.astype(np.float32) - cv2.GaussianBlur(rgb, (0, 0), 1.2)
+            filled = np.rint(filled + np.clip(detail, -8, 8) * .6).clip(0, 255).astype(np.uint8)
+        candidate.paste(Image.fromarray(filled), box[:2], Image.fromarray(mask))
+    return candidate
 
 
 def tile_boxes(width, height, tile=256, overlap=32):
@@ -220,8 +245,10 @@ def enhance(body, env):
     settings = options(body)
     is_skin = settings['method'] in skin_retouch.METHODS
     is_edge = settings['method'] == skin_edge.METHOD
-    model_name = (skin_retouch.MODEL if settings['method'] == 'skin-ai' else settings['method']) if is_skin else (MODEL_NAME if settings['scale'] == 2 else 'cpu-light')
+    is_residue = settings['method'] == RESIDUE_METHOD
+    model_name = (skin_retouch.MODEL if settings['method'] in skin_retouch.AI_METHODS else settings['method']) if is_skin else (MODEL_NAME if settings['scale'] == 2 else 'cpu-light')
     if is_edge: model_name = 'cpu-skin-edge'
+    if is_residue: model_name = 'cpu-removal-residue'
     job_id = str(body.get('jobId', ''))[:80]
     update = lambda **kw: env['update_job'](job_id, **kw)
     active = lambda: env['ensure_job_active'](job_id)
@@ -237,7 +264,7 @@ def enhance(body, env):
            _event={'type': 'enhance.started', 'message': 'Đang chuẩn bị vùng cải thiện'})
     env['persist_job_request'](job_id, 'enhance', body)
     crop, preview_local = None, None
-    if settings['preview'] and is_skin:
+    if settings['preview'] and (is_skin or is_residue):
         crop = skin_retouch.preview_box(allowed)
         preview_local = crop
         # Retain full components and their original context for matching previews.
@@ -258,7 +285,7 @@ def enhance(body, env):
     if width*height > MAX_PIXELS or max(width, height) > MAX_SIDE:
         raise ValueError('Ảnh đầu ra vượt giới hạn 16 triệu pixel hoặc 8192 px mỗi chiều. Hãy dùng ảnh nguồn nhỏ hơn.')
     gpu = env.get('torch')
-    uses_gpu = settings['method'] in ('ai2x', 'skin-ai') and gpu is not None and gpu.cuda.is_available()
+    uses_gpu = settings['method'] in ('ai2x', *skin_retouch.AI_METHODS) and gpu is not None and gpu.cuda.is_available()
     if uses_gpu: gpu.cuda.reset_peak_memory_stats()
     update(width=width, height=height, stage='enhance-processing', device='cuda' if uses_gpu else 'cpu',
            gpuMemoryMb=round(gpu.cuda.get_device_properties(0).total_memory/1048576) if uses_gpu else 0)
@@ -272,9 +299,11 @@ def enhance(body, env):
             width, height = crop[2]-crop[0], crop[3]-crop[1]
             update(width=width, height=height)
     elif is_skin:
-        if settings['method'] == 'skin-ai': update(stage='enhance-model-loading')
+        if settings['method'] in skin_retouch.AI_METHODS: update(stage='enhance-model-loading')
         candidate, skin_metrics = skin_retouch.process(source, allowed, settings, env, active,
             lambda i, n: update(stage='enhance-processing', completedSteps=i, totalWorkSteps=n), crop)
+    elif is_residue:
+        candidate = residue_candidate(source, allowed, settings, active, crop)
     elif settings['method'] == 'ai2x':
         update(stage='enhance-model-loading')
         for name in ('release_inpaint', 'release_tryon', 'release_text_to_image'):

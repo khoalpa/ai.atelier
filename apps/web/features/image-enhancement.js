@@ -1,21 +1,26 @@
 /* Standalone enhancement shares Studio's masks, jobs and result selection. */
 window.ImageEnhancement = (() => {
   const el = id => document.getElementById(id);
-  let config = null, running = false, edgePick = null, previewReady = false;
+  let config = null, running = false, edgePick = null, previewReady = false, bodyPlan = null;
+  let residueSource=null, residuePreview=null;
   let edgePoints = {skin:null,background:null};
-  const methods = {light:'Cải thiện nhẹ', ai2x:'Phóng lớn AI 2×','skin-smooth':'Làm mịn da tự nhiên','skin-heal':'Xóa khuyết điểm nhỏ','skin-ai':'Sửa vùng da bằng AI','skin-edge':'Làm rõ viền da'};
+  const methods = {light:'Cải thiện nhẹ','removal-residue':'Xóa vệt sót', ai2x:'Phóng lớn AI 2×','skin-smooth':'Làm mịn da tự nhiên','skin-heal':'Xóa khuyết điểm nhỏ','skin-ai':'Sửa vùng da bằng AI','skin-edge':'Làm rõ viền da','body-reconstruct':'Tái tạo cơ thể'};
   const skinMode = () => ['skin-smooth','skin-heal','skin-ai'].includes(el('enhanceMethod').value);
+  const bodyMode = () => el('enhanceMethod').value==='body-reconstruct';
   const edgeMode = () => el('enhanceMethod').value==='skin-edge';
-  const selectedOnly = () => skinMode()||edgeMode();
+  const residueMode = () => el('enhanceMethod').value==='removal-residue';
+  const selectedOnly = () => skinMode()||bodyMode()||edgeMode()||residueMode();
   const pointsReady = () => Boolean(edgePoints.skin)===Boolean(edgePoints.background);
-  const serviceReady = () => Boolean(config?.serviceReady && (!skinMode() || config?.skin?.version===1) && (!edgeMode() || config?.edgeVersion===1));
-  const modelReady = () => el('enhanceMethod').value==='skin-ai'?Boolean(config?.skin?.modelReady):el('enhanceMethod').value!=='ai2x'||Boolean(config?.modelReady);
-  const invalidatePreview = () => { previewReady=false; };
+  const serviceReady = () => Boolean(config?.serviceReady && (!skinMode() || Number(config?.skin?.version)>=1) && (!edgeMode() || config?.edgeVersion===1) && (!residueMode() || config?.residueVersion===1));
+  const modelReady = () => el('enhanceMethod').value==='skin-ai'?Boolean(config?.skin?.modelReady):bodyMode()||el('enhanceMethod').value!=='ai2x'||Boolean(config?.modelReady);
+  const invalidatePreview = () => { previewReady=false; bodyPlan=null; residuePreview=null; };
   const methodLabel = () => methods[el('enhanceMethod').value]||'Cải thiện ảnh';
   const primaryLabel = () => {
-    if(!previewReady)return edgeMode()?'Xem thử và nhận diện viền':skinMode()?'Xem thử vùng da':'Xem thử một vùng';
+    if(residueMode())return previewReady?'Áp dụng xóa vệt sót':'Xem thử vệt sót';
+    if(!previewReady)return edgeMode()?'Xem thử và nhận diện viền':bodyMode()?'Xem thử vùng cơ thể':skinMode()?'Xem thử vùng da':'Xem thử một vùng';
     if(el('enhanceMethod').value==='ai2x')return 'Phóng lớn ảnh lên 2×';
     if(edgeMode())return 'Áp dụng làm rõ viền';
+    if(bodyMode())return 'Áp dụng tái tạo cơ thể';
     if(skinMode())return 'Áp dụng cho vùng da';
     return el('enhanceScope').value==='selected'?'Áp dụng cho vùng đã chọn':'Cải thiện toàn ảnh';
   };
@@ -29,16 +34,20 @@ window.ImageEnhancement = (() => {
   }
   function sync() {
     if(!el('enhanceDimensions'))return;
-    const skin=skinMode(), edge=edgeMode(), method=el('enhanceMethod').value;
-    if(skin||edge)el('enhanceScope').value='selected';
-    el('enhanceScope').disabled=skin||edge;
+    const skin=skinMode(), body=bodyMode(), edge=edgeMode(), method=el('enhanceMethod').value;
+    if(selectedOnly())el('enhanceScope').value='selected';
+    el('enhanceScope').disabled=selectedOnly();
+    if(el('residueControls')){
+      el('residueControls').hidden=!residueMode();
+      el('residueReference').hidden=!residueSource||residueSource!==globalThis.AtelierApp.current?.id;
+    }
     el('skinRetouchControls').hidden=!skin;
     el('skinEdgeControls').hidden=!edge;
-    el('enhanceProfileRow').hidden=skin||edge;
+    el('enhanceProfileRow').hidden=selectedOnly();
     el('enhanceLevelRow').hidden=Boolean(el('enhanceLevelMain'))||method==='skin-smooth';
     el('enhanceLevelLabel').textContent=edge?'Độ rõ đường biên':skin?'Mức sửa khuyết điểm':'Mức độ';
-    el('enhancePreviewPosition').hidden=skin||edge;
-    el('enhanceProtectionHint').hidden=Boolean(el('enhanceScopeMain'))||skin||edge;
+    el('enhancePreviewPosition').hidden=selectedOnly();
+    el('enhanceProtectionHint').hidden=Boolean(el('enhanceScopeMain'))||skin||body||edge;
     for(const name of ['Width','Softness','Decontam'])el(`edge${name}Value`).textContent=el(`edge${name}`).value+(name==='Width'?' px':'%');
     for(const id of ['edgeWidth','edgeSoftness','edgeDecontam']){const row=el(id).closest?.('label');if(row&&row.closest?.('.enhance-advanced'))row.hidden=!edge;}
     el('edgePickSkin').setAttribute('aria-pressed',String(edgePick==='skin'));
@@ -51,13 +60,15 @@ window.ImageEnhancement = (() => {
     el('enhanceRun').textContent=edge?'Áp dụng ngay cho viền':skin?'Áp dụng ngay cho vùng da':'Áp dụng ngay';
     for(const button of document.querySelectorAll?.('[data-enhance-method]')||[]){const active=button.dataset.enhanceMethod===method;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));}
     for(const button of document.querySelectorAll?.('[data-enhance-level]')||[]){const active=button.dataset.enhanceLevel===el('enhanceLevel').value;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));}
-    for(const button of document.querySelectorAll?.('[data-enhance-scope]')||[]){const active=button.dataset.enhanceScope===el('enhanceScope').value;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));button.disabled=skin||edge;}
+    for(const button of document.querySelectorAll?.('[data-enhance-scope]')||[]){const active=button.dataset.enhanceScope===el('enhanceScope').value;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));button.disabled=selectedOnly();}
     const levelMain=el('enhanceLevelMain');if(levelMain)levelMain.hidden=method==='skin-smooth';
     const w=globalThis.AtelierApp.sourceImage?.naturalWidth||0,h=globalThis.AtelierApp.sourceImage?.naturalHeight||0,scale=el('enhanceMethod').value==='ai2x'?2:1;
     el('enhanceDimensions').textContent=w?`${w} × ${h} → ${w*scale} × ${h*scale} px`:'Chọn ảnh để xem kích thước đầu ra.';
     el('enhanceStatus').textContent=!config?'Đang kiểm tra dịch vụ…':!config.serviceReady?'Dịch vụ cần nạp phiên bản Cải thiện ảnh. Mở phiên nâng cấp hoặc khởi động lại ứng dụng.':scale===2&&!config.modelReady?'Chưa có model AI 2× trên máy. Có thể dùng Cải thiện nhẹ.':scale===2?'AI có thể suy diễn chi tiết. Vùng bảo vệ được phóng lớn bằng nội suy; hãy kiểm tra mặt, chữ và họa tiết.':'Giảm nhiễu và tăng nét nhẹ; vùng ngoài lựa chọn và vùng bảo vệ giữ nguyên pixel.';
     if(skin)el('enhanceStatus').textContent=!serviceReady()?'Dịch vụ cần nạp phiên bản Làm mịn & sửa da. Mở phiên sửa da hoặc khởi động lại ứng dụng.':!modelReady()?'Chưa có model sửa da AI trên máy. Có thể dùng Làm mịn hoặc Xóa khuyết điểm nhỏ.':'Chỉ sửa vùng tô đỏ, trừ vùng bảo vệ. Giữ kích thước và giữ nguyên pixel ngoài vùng sửa.';
+    if(body)el('enhanceStatus').textContent=!serviceReady()?'Dịch vụ cần nạp phiên bản tái tạo cơ thể. Hãy khởi động lại ứng dụng.':!modelReady()?'Chưa có model inpainting trên máy để tái tạo cơ thể.':'Tô vùng cơ thể cần tái tạo và chừa đủ phần cơ thể xung quanh làm tham chiếu. Mặt và chi tiết trong vùng xanh được giữ nguyên.';
     if(edge)el('enhanceStatus').textContent=!serviceReady()?'Dịch vụ chưa nạp công cụ làm rõ viền. Mở phiên làm rõ viền hoặc khởi động lại ứng dụng.':!pointsReady()?el('edgePointsStatus').textContent:'Làm rõ một dải hẹp quanh viền, giữ nền mờ và phần da phía trong. Hãy kiểm tra đường biên ở 100% trước khi lưu.';
+    if(residueMode())el('enhanceStatus').textContent=serviceReady()?'Tô sát bóng hoặc viền còn sót và chừa nền sạch xung quanh. Dùng cọ xanh để giữ chi tiết.':'Khởi động lại ứng dụng để nạp công cụ Xóa vệt sót.';
     if(w&&(w*scale*h*scale>(config?.maxPixels||16777216)||Math.max(w*scale,h*scale)>(config?.maxSide||8192)))el('enhanceStatus').textContent='Kích thước đầu ra vượt giới hạn. Chọn Cải thiện nhẹ hoặc dùng ảnh nguồn nhỏ hơn; vẫn có thể xem thử một vùng.';
     const checks=requirements(Boolean(w),globalThis.AtelierApp.editableMaskStats().selected>0),invalidSmooth=method==='skin-smooth'&&Number(el('skinSmooth').value)<=0;
     el('enhancePreview').disabled=running||Boolean(globalThis.AtelierApp.activeJobId)||invalidSmooth||checks.some(item=>item[0]!=='Kích thước'&&!item[1]);
@@ -70,27 +81,62 @@ window.ImageEnhancement = (() => {
   }
   function payload(preview=false) {
     if(!globalThis.AtelierApp.current||!globalThis.AtelierApp.sourceImage)throw new Error('Chọn ảnh nguồn trước khi cải thiện.');
-    const skin=skinMode(),edge=edgeMode(),scope=selectedOnly()?'selected':el('enhanceScope').value;
+    const skin=skinMode(),body=bodyMode(),edge=edgeMode(),scope=selectedOnly()?'selected':el('enhanceScope').value;
     if(scope==='selected'&&globalThis.AtelierApp.editableMaskStats().selected<=0)throw new Error('Tô vùng cần sửa trước khi xem thử hoặc áp dụng.');
     if(edge&&!pointsReady())throw new Error('Chọn đủ hai điểm Da và Nền, hoặc xóa cả hai để dùng tự động.');
     return {sampleId:globalThis.AtelierApp.current.id,method:el('enhanceMethod').value,level:el('enhanceLevel').value,
-      profile:skin?'portrait':el('enhanceProfile').value,scope,preview,
-      ...(skin?{skinSmooth:Number(el('skinSmooth').value),preserveTexture:el('skinPreserveTexture').checked}:{}),
+      profile:(skin||body)?'portrait':el('enhanceProfile').value,scope,preview,
+      ...(skin||body?{skinSmooth:body?0:Number(el('skinSmooth').value),preserveTexture:true}:{}),
+      ...(residueMode()?{residueMode:el('residueMode').value}:{}),
       ...(edge?{edgeWidth:Number(el('edgeWidth').value),edgeSoftness:Number(el('edgeSoftness').value),edgeDecontam:Number(el('edgeDecontam').value),edgeKeepShape:true,edgeSkinPoint:edgePoints.skin,edgeBackgroundPoint:edgePoints.background}:{}),
       previewX:Number(el('enhancePreviewX').value),previewY:Number(el('enhancePreviewY').value),
       editableMask:scope==='selected'?globalThis.AtelierApp.binaryMaskDataUrl(false):'',
       protectedDetailMask:globalThis.AtelierApp.binaryMaskDataUrl(false,true)};
   }
+  function bodyRequest(){
+    if(!globalThis.AtelierApp.current||!globalThis.AtelierApp.sourceImage)throw new Error('Chọn ảnh nguồn trước khi tái tạo cơ thể.');
+    if(globalThis.AtelierApp.editableMaskStats().selected<=0)throw new Error('Tô vùng cơ thể cần tái tạo trước khi xem thử.');
+    const level=el('enhanceLevel').value;
+    return {sampleId:globalThis.AtelierApp.current.id,bodyPart:'auto',autoFromEditableMask:true,intent:'repair',
+      anatomyMode:level==='light'?'safe':level==='strong'?'strict':'balanced',editableMask:globalThis.AtelierApp.binaryMaskDataUrl(false),
+      protectedDetailMask:globalThis.AtelierApp.binaryMaskDataUrl(false,true)};
+  }
+  function showBodyPlan(plan){
+    const dialog=document.createElement('dialog');dialog.className='enhance-inspector';dialog.setAttribute('aria-label','Vùng tái tạo theo giải phẫu');
+    dialog.innerHTML=`<div class="enhance-inspector-head"><strong>${globalThis.AtelierApp.escapeHtml(plan.bodyPartLabel)} · mask theo khung xương</strong><button type="button">Đóng</button></div><p>Cam: vùng sẽ tái tạo · Xanh: vùng được bảo vệ. Kiểm tra khớp vai, khuỷu và cổ tay trước khi áp dụng.</p><div class="enhance-inspector-scroll"><img src="${plan.overlay}" alt="Vùng tái tạo theo giải phẫu" style="max-width:100%;height:auto"></div>`;
+    dialog.querySelector('button').onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);dialog.showModal();
+  }
+  async function runBody(preview=false){
+    let request;try{request=bodyRequest();}catch(error){return globalThis.AtelierApp.setMessage(error.message,'error');}
+    if(preview){
+      running=true;sync();try{const response=await fetch('/api/anatomy-preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)}),result=await response.json();if(!response.ok||!result.ok)throw Error(result.error||'Không thể nhận diện vùng giải phẫu.');bodyPlan=result;previewReady=true;showBodyPlan(result);globalThis.AtelierApp.setMessage(`Đã nhận diện ${result.bodyPartLabel.toLowerCase()} từ vùng tô. Kiểm tra mask cam rồi áp dụng.`,'success');}catch(error){invalidatePreview();globalThis.AtelierApp.setMessage(error.message,'error');}finally{running=false;sync();globalThis.AtelierApp.refreshStudioReadiness();}return;
+    }
+    if(!bodyPlan)return runBody(true);
+    const level=el('enhanceLevel').value,count=level==='light'?1:level==='strong'?3:2;
+    const body={...request,sourceSha256:bodyPlan.sourceSha256,modelId:el('inpaintModelSelect')?.value||'',candidateCount:count,
+      seed:globalThis.AtelierApp.seedForRun('inpaintSeed'),steps:Number(el('inpaintSteps')?.value||28),strength:level==='light'?.48:level==='strong'?.68:.58,
+      guidance:Number(el('inpaintGuidance')?.value||4.5),maxSide:Number(el('inpaintResolution')?.value||768),structuralRefine:false,autoRetry:false};
+    running=true;const jobId=globalThis.AtelierApp.createJobId('anatomy-inpaint');globalThis.AtelierApp.setActiveJob(jobId);sync();let success=false,errorText='';
+    try{const response=await fetch('/api/anatomy-inpaint',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,jobId})}),result=await response.json();if(!response.ok||!result.ok)throw Error(result.error||'Không thể tái tạo cơ thể.');success=true;globalThis.AtelierApp.currentRunDirectory=result.directory;const passed=result.results.filter(item=>item.anatomyReview?.passed);el('resultsGrid').innerHTML=`<article class="result-card"><img src="${globalThis.AtelierApp.current.url}" alt="Ảnh gốc"><p>Ảnh gốc</p></article>`+(passed.length?passed.map(item=>`<article class="result-card"><img src="${item.image}" alt="${globalThis.AtelierApp.escapeHtml(result.bodyPartLabel)} seed ${item.seed}"><p>${globalThis.AtelierApp.escapeHtml(result.bodyPartLabel)} · seed ${item.seed}<br>Điểm giải phẫu ${Number(item.anatomyReview.score||0).toFixed(0)}/${item.anatomyReview.threshold||'—'} · đã vượt cổng kiểm tra</p><button data-seed="${item.seed}">Chọn làm kết quả chính</button></article>`).join(''):'<article class="result-card"><p>Không có phương án nào vượt kiểm tra giải phẫu. Hãy thu gọn vùng tô quanh đúng chi hoặc dùng mục Tư thế & cơ thể.</p></article>');
+      for(const button of el('resultsGrid').querySelectorAll('[data-seed]'))button.onclick=()=>globalThis.AtelierApp.selectPrimary(Number(button.dataset.seed),button);
+      if(passed[0]){globalThis.AtelierApp.presentStudioResults(globalThis.AtelierApp.current.url,passed[0].image);globalThis.AtelierApp.showCompare(globalThis.AtelierApp.current.url,passed[0].image);globalThis.AtelierApp.setMessage(`${passed.length}/${result.results.length} phương án vượt kiểm tra giải phẫu. Hãy duyệt ở 100–200%.`,'success');}
+      else globalThis.AtelierApp.setMessage(`0/${result.results.length} phương án đạt; kết quả lỗi không được đưa vào Thư viện.`,'error');
+    }catch(error){errorText=error.message;globalThis.AtelierApp.setMessage(error.message,'error');}
+    finally{await globalThis.AtelierApp.settleJob(jobId,success?'completed':'failed',errorText);running=false;sync();}
+  }
   async function run(preview=false) {
     if(globalThis.AtelierApp.activeJobId||running||globalThis.AtelierApp.inpaintPromptReviewPending||descriptionTryonRunning)return globalThis.AtelierApp.setMessage('Hãy hoàn tất tác vụ hiện tại.','error');
+    if(bodyMode())return runBody(preview);
     let request;try{request=payload(preview);}catch(error){return globalThis.AtelierApp.setMessage(error.message,'error');}
+    const residueSignature=residueMode()?JSON.stringify({...request,preview:false}):null;
+    if(residueSignature&&!preview&&residueSignature!==residuePreview)return run(true);
     if(!serviceReady()||!modelReady())return globalThis.AtelierApp.setMessage(el('enhanceStatus').textContent,'error');
     running=true;const jobId=globalThis.AtelierApp.createJobId('enhance');globalThis.AtelierApp.setActiveJob(jobId);sync();let success=false,errorText='';
     try{
       const response=await fetch('/api/enhance',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...request,jobId})});
       const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Không thể cải thiện ảnh.');
-      success=true;show(result);previewReady=preview;globalThis.AtelierApp.refreshStudioReadiness();
-      globalThis.AtelierApp.setMessage(preview?'Đã xử lý vùng xem thử. Chạy toàn ảnh khi thiết lập phù hợp.':`Đã lưu ảnh ${result.width} × ${result.height} px · ${result.durationSeconds}s. Hãy so sánh ở 100%.`,'success');
+      success=true;show(result);previewReady=preview;residuePreview=preview?residueSignature:null;globalThis.AtelierApp.refreshStudioReadiness();
+      globalThis.AtelierApp.setMessage(preview?'Đã xử lý vùng xem thử. Áp dụng khi thiết lập phù hợp.':`Đã lưu ảnh ${result.width} × ${result.height} px · ${result.durationSeconds}s. Hãy so sánh ở 100%.`,'success');
     }catch(error){errorText=error.message;globalThis.AtelierApp.setMessage(error.message,'error');}
     finally{await globalThis.AtelierApp.settleJob(jobId,success?'completed':'failed',errorText);running=false;sync();}
   }
@@ -124,6 +170,8 @@ window.ImageEnhancement = (() => {
       for(const [key,id] of [['method','enhanceMethod'],['level','enhanceLevel'],['profile','enhanceProfile'],['scope','enhanceScope'],['skinSmooth','skinSmooth'],['edgeWidth','edgeWidth'],['edgeSoftness','edgeSoftness'],['edgeDecontam','edgeDecontam']]){
         if(item.settings?.[key]!==undefined)el(id).value=String(item.settings[key]);
       }
+      if(item.settings?.residueMode)el('residueMode').value=item.settings.residueMode;
+      invalidatePreview();
       el('skinPreserveTexture').checked=item.settings?.preserveTexture!==false;
       edgePoints={skin:item.settings?.edgeSkinPoint||null,background:item.settings?.edgeBackgroundPoint||null};edgePick=null;
       const paint=(image,context,color)=>{
@@ -146,7 +194,7 @@ window.ImageEnhancement = (() => {
     const reference=globalThis.AtelierApp.outputUrl(item.comparisonFile),url=globalThis.AtelierApp.outputUrl(item.file);
     el('resultsGrid').innerHTML=`<article class="result-card"><img src="${globalThis.AtelierApp.escapeHtml(reference)}" alt="Ảnh trước cải thiện"><p>${item.settings?.scale===2?'Ảnh nguồn nội suy 2× để đối chiếu':'Ảnh nguồn'}</p></article><article class="result-card"><img src="${globalThis.AtelierApp.escapeHtml(url)}" alt="Ảnh đã cải thiện"><p>${methods[item.settings?.method]||'Cải thiện ảnh'} · ${item.width} × ${item.height} px<br>Đã kiểm tra vùng bảo vệ · Cần duyệt chi tiết</p><button data-enhance-inspect type="button">So sánh ở 100%</button><button data-seed="0" data-task="enhance" data-sample-id="${globalThis.AtelierApp.escapeHtml(item.sampleId)}" data-directory="${globalThis.AtelierApp.escapeHtml(globalThis.AtelierApp.currentRunDirectory)}">Chọn làm kết quả chính</button><a href="${globalThis.AtelierApp.escapeHtml(url)}" download>Tải PNG</a></article>`;
     el('resultsGrid').querySelector('[data-enhance-inspect]').onclick=()=>inspect(item);
-    if(item.settings?.skinRetouchVersion||item.settings?.edgeVersion){
+    if(item.settings?.skinRetouchVersion||item.settings?.edgeVersion||item.settings?.residueMode){
       const editButton=document.createElement('button');editButton.type='button';editButton.textContent='Chỉnh lại vùng và thiết lập';editButton.dataset.enhanceEdit='';editButton.onclick=()=>editAgain(item);
       el('resultsGrid').querySelector('[data-enhance-inspect]').after(editButton);
     }
@@ -173,11 +221,21 @@ window.ImageEnhancement = (() => {
     }
     context.restore();
   }
+  function openResidue(reference){
+    residueSource=globalThis.AtelierApp.current?.id;
+    const image=el('residueReferenceImage');
+    image.onerror=()=>{residueSource=null;sync();};
+    image.src=reference;
+    el('residueReference').open=true;
+    el('residueMode').value='blend';
+    el('enhanceMethod').value='removal-residue';
+    el('enhanceMethod').dispatchEvent(new Event('change'));
+  }
   function setup() {
     const panel=el('studioEnhancePanel');
     if(panel&&document.createElement){
       const methodSelect=el('enhanceMethod'),methodLabelNode=methodSelect.closest('label');methodLabelNode.hidden=true;
-      const methodMain=document.createElement('fieldset');methodMain.id='enhanceMethodMain';methodMain.className='enhance-choice-main';methodMain.innerHTML='<legend>Mục tiêu cải thiện</legend><div class="enhance-method-buttons" role="group" aria-label="Mục tiêu cải thiện"><button type="button" data-enhance-method="light">Tăng nét & giảm nhiễu</button><button type="button" data-enhance-method="ai2x">Phóng lớn 2×</button><button type="button" data-enhance-method="skin-smooth">Làm mịn da</button><button type="button" data-enhance-method="skin-heal">Xóa khuyết điểm</button><button type="button" data-enhance-method="skin-ai">Sửa da bằng AI</button><button type="button" data-enhance-method="skin-edge">Làm rõ viền da</button></div>';
+      const methodMain=document.createElement('fieldset');methodMain.id='enhanceMethodMain';methodMain.className='enhance-choice-main';methodMain.innerHTML='<legend>Mục tiêu cải thiện</legend><div class="enhance-method-buttons" role="group" aria-label="Mục tiêu cải thiện"><button type="button" data-enhance-method="light">Tăng nét & giảm nhiễu</button><button type="button" data-enhance-method="ai2x">Phóng lớn 2×</button><button type="button" data-enhance-method="removal-residue">Xóa vệt sót</button><button type="button" data-enhance-method="skin-smooth">Làm mịn da</button><button type="button" data-enhance-method="skin-heal">Xóa khuyết điểm</button><button type="button" data-enhance-method="skin-ai">Sửa da bằng AI</button><button type="button" data-enhance-method="skin-edge">Làm rõ viền da</button><button type="button" data-enhance-method="body-reconstruct">Tái tạo cơ thể</button></div>';
       panel.prepend(methodMain);for(const button of methodMain.querySelectorAll('[data-enhance-method]'))button.onclick=()=>{methodSelect.value=button.dataset.enhanceMethod;methodSelect.dispatchEvent(new Event('change'));};
       const levelMain=document.createElement('fieldset');levelMain.id='enhanceLevelMain';levelMain.className='enhance-choice-main';levelMain.innerHTML='<legend>Mức độ</legend><div class="button-row" role="group" aria-label="Mức độ cải thiện"><button type="button" data-enhance-level="light">Nhẹ</button><button type="button" data-enhance-level="balanced">Cân bằng</button><button type="button" data-enhance-level="strong">Mạnh</button></div>';
       methodMain.after(levelMain);el('enhanceLevelRow').hidden=true;for(const button of levelMain.querySelectorAll('[data-enhance-level]'))button.onclick=()=>{el('enhanceLevel').value=button.dataset.enhanceLevel;el('enhanceLevel').dispatchEvent(new Event('change'));};
@@ -188,6 +246,7 @@ window.ImageEnhancement = (() => {
     }
     el('enhanceMethod').addEventListener('change',()=>{invalidatePreview();el('skinSmooth').value=el('enhanceMethod').value==='skin-smooth'?'35':'0';edgePick=null;globalThis.AtelierApp.render();});
     for(const id of ['enhanceMethod','enhanceProfile','enhanceLevel','enhanceScope'])el(id).addEventListener('change',()=>{invalidatePreview();sync();globalThis.AtelierApp.refreshStudioReadiness();});
+    el('residueMode')?.addEventListener('change',()=>{invalidatePreview();sync();globalThis.AtelierApp.refreshStudioReadiness();});
     el('skinSmooth').addEventListener('input',()=>{invalidatePreview();sync();globalThis.AtelierApp.refreshStudioReadiness();});
     for(const id of ['edgeWidth','edgeSoftness','edgeDecontam'])el(id).addEventListener('input',()=>{invalidatePreview();sync();globalThis.AtelierApp.refreshStudioReadiness();});
     for(const [id,kind] of [['edgePickSkin','skin'],['edgePickBackground','background']])el(id).onclick=()=>{
@@ -198,5 +257,5 @@ window.ImageEnhancement = (() => {
     el('studioContinueEnhance').onclick=()=>globalThis.AtelierApp.continueFromSelectedResult('enhance');
     refresh();
   }
-  return {setup,sync,run:()=>run(!previewReady),apply:run,primaryRun:()=>run(!previewReady),primaryLabel,methodLabel,previewReady:()=>previewReady,requirements,restore,inspect,payload,editAgain,resetEdgeGuides,captureEdgePoint,drawEdgeGuides,pickMissingPoint};
+  return {setup,sync,openResidue,run:()=>run(!previewReady),apply:run,primaryRun:()=>run(!previewReady),primaryLabel,methodLabel,previewReady:()=>previewReady,requirements,restore,inspect,payload,editAgain,resetEdgeGuides,captureEdgePoint,drawEdgeGuides,pickMissingPoint};
 })();

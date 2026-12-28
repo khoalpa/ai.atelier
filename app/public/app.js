@@ -928,7 +928,7 @@ function presentStudioResults(sourceUrl,selectedUrl=''){
   filmstrip.innerHTML=candidates.map((item,position)=>`<article class="studio-result-thumb" data-tray-index="${item.index}"><button class="studio-result-preview" type="button" aria-label="Xem phương án ${position+1}"><img src="${deps.escapeHtml(item.src)}" alt="${deps.escapeHtml(item.alt)}"></button><div class="studio-result-thumb-copy"><span><strong>Phương án ${position+1}</strong><small>${item.seed?`Seed ${deps.escapeHtml(item.seed)}`:deps.escapeHtml(item.description.split('\n')[0]||'Kết quả mới')}</small></span><span class="studio-selected-mark">✓</span></div><button type="button" data-tray-select ${item.seed?'':'disabled'}>Chọn phương án</button></article>`).join('');
   const titleFor=(item)=>`Phương án ${Math.max(1,candidates.indexOf(item)+1)}`;
   const updateSelection=()=>{const confirmed=candidates.find((item)=>item.src===studioSelectedResult),pending=candidates.find((item)=>item.src===studioPendingResult),viewing=candidates.find((item)=>item.src===studioViewingResult),status=deps.$('studioFocusStatus'),summary=deps.$('studioSelectionSummary');for(const node of filmstrip.querySelectorAll('.studio-result-thumb')){const item=results.find((entry)=>entry.index===Number(node.dataset.trayIndex)),selected=item?.src===studioSelectedResult,staged=item?.src===studioPendingResult&&!selected;node.classList.toggle('is-selected',selected);node.classList.toggle('is-pending',staged);const button=node.querySelector('[data-tray-select]');if(button)button.textContent=selected?'✓ Kết quả cuối':staged?'Chờ xác nhận':'Chọn phương án';}const viewingConfirmed=viewing&&viewing.src===studioSelectedResult,viewingPending=viewing&&viewing.src===studioPendingResult&&!viewingConfirmed;status.className=viewingConfirmed?'is-confirmed':viewingPending?'is-pending':'';status.textContent=viewingConfirmed?'✓ Đã chọn làm kết quả cuối':viewingPending?'Chờ xác nhận':'Đang xem · Chưa chọn';deps.$('studioChooseResult').disabled=!viewing||viewingConfirmed;deps.$('studioChooseResult').textContent=viewingConfirmed?'✓ Đã chọn làm kết quả cuối':viewingPending?'Đã chọn · xác nhận bên phải':'Chọn làm kết quả cuối';summary.className=`studio-selection-summary ${pending?'is-pending':confirmed?'is-confirmed':''}`;deps.$('studioSelectionState').textContent=pending?'LỰA CHỌN CHỜ XÁC NHẬN':confirmed?'ĐÃ XÁC NHẬN KẾT QUẢ CUỐI':'CHƯA CHỌN KẾT QUẢ CUỐI';deps.$('studioSelectionTitle').textContent=pending?titleFor(pending):confirmed?titleFor(confirmed):'Hãy chọn phương án phù hợp';deps.$('studioSelectionHint').textContent=pending?'Xem lại ảnh rồi xác nhận để hoàn tất lựa chọn.':confirmed?'Bạn vẫn có thể xem hoặc đổi sang phương án khác.':'Bạn có thể xem các ảnh khác mà không làm mất lựa chọn.';deps.$('studioConfirmResult').disabled=!pending;deps.$('studioConfirmResult').textContent=confirmed&&!pending?'✓ Đã xác nhận':'Xác nhận kết quả cuối';deps.$('studioSendToReview').disabled=!confirmed;refreshContinuationActions();};
-  const focus=(item)=>{if(!item?.src)return;studioViewingResult=item.src;deps.$('studioCompareBefore').src=cards[item.index].dataset.sourceUrl||sourceUrl;deps.$('studioCompareAfter').src=item.src;deps.$('studioCompareAfterWrap').style.clipPath=`inset(0 ${100-Number(deps.$('studioCompareSlider').value)}% 0 0)`;deps.$('studioCompareStage').hidden=false;const title=titleFor(item),description=item.description.split('\n')[0]||'Kết quả chỉnh sửa mới';deps.$('studioFocusTitle').textContent=title;deps.$('studioFocusDescription').textContent=description;deps.$('studioActionTitle').textContent=title;deps.$('studioActionDescription').textContent=description;deps.$('studioDownloadResult').href=item.src;deps.$('studioDownloadResult').download=`ai-atelier-phuong-an-${Math.max(1,candidates.indexOf(item)+1)}.png`;for(const node of filmstrip.querySelectorAll('.studio-result-thumb'))node.classList.toggle('is-viewing',Number(node.dataset.trayIndex)===item.index);if(typeof syncOutpaintContextActions==='function')syncOutpaintContextActions(cards[item.index]);window.Character?.resultActions?.(cards[item.index]);updateSelection();};
+  const focus=(item)=>{if(!item?.src)return;studioViewingResult=item.src;deps.$('studioCompareBefore').src=cards[item.index].dataset.sourceUrl||sourceUrl;deps.$('studioCompareAfter').src=item.src;deps.$('studioCompareAfterWrap').style.clipPath=`inset(0 ${100-Number(deps.$('studioCompareSlider').value)}% 0 0)`;deps.$('studioCompareStage').hidden=false;const title=titleFor(item),description=item.description.split('\n')[0]||'Kết quả chỉnh sửa mới';deps.$('studioFocusTitle').textContent=title;deps.$('studioFocusDescription').textContent=description;deps.$('studioActionTitle').textContent=title;deps.$('studioActionDescription').textContent=description;deps.$('studioDownloadResult').href=item.src;deps.$('studioDownloadResult').download=`ai-atelier-phuong-an-${Math.max(1,candidates.indexOf(item)+1)}.png`;for(const node of filmstrip.querySelectorAll('.studio-result-thumb'))node.classList.toggle('is-viewing',Number(node.dataset.trayIndex)===item.index);if(typeof syncOutpaintContextActions==='function')syncOutpaintContextActions(cards[item.index]);window.Character?.resultActions?.(cards[item.index]);syncResidueAction(cards[item.index],item.src);updateSelection();};
   const stage=(item)=>{if(!item?.seed)return;if(item.src===studioSelectedResult){studioPendingResult='';focus(item);return;}studioPendingResult=item.src;focus(item);updateSelection();};
   for(const card of filmstrip.querySelectorAll('[data-tray-index]')){const item=results.find((entry)=>entry.index===Number(card.dataset.trayIndex));card.querySelector('.studio-result-preview')?.addEventListener('click',()=>focus(item));card.querySelector('[data-tray-select]')?.addEventListener('click',()=>stage(item));}
   deps.$('studioChooseResult').onclick=()=>stage(candidates.find((item)=>item.src===studioViewingResult));
@@ -942,12 +942,20 @@ function refreshContinuationActions(){
   }
 }
 
-async function continueFromSelectedResult(nextMode,branchParentId){
-  const selected=studioPendingResult||studioSelectedResult;
+function syncResidueAction(card, url){
+  const button=deps.$('studioRemoveResidue');
+  if(!button)return;
+  button.hidden=!card.hasAttribute('data-removal-result');
+  button.onclick=()=>continueFromSelectedResult('enhance',undefined,{url,directory:currentRunDirectory});
+}
+
+async function continueFromSelectedResult(nextMode,branchParentId,residue){
+  const selected=residue?.url||studioPendingResult||studioSelectedResult;
   if(!selected)return deps.setMessage('Hãy chọn một phương án trước khi chỉnh sửa tiếp.','error');
   if(!['inpaint','tryon','outpaint','enhance','makeup','character'].includes(nextMode))return;
   if(deps.activeJobId&&!['completed','failed','cancelled','restart-required'].includes(deps.activityState?.status))return deps.setMessage('Hãy đợi tác vụ đang chạy hoàn tất trước khi chỉnh sửa tiếp.','error');
   const buttons=['studioContinueInpaint','studioContinueTryon','studioContinueOutpaint','studioContinueEnhance','studioContinueCharacter'].map(id=>deps.$(id)).filter(Boolean);
+  if(residue)buttons.push(deps.$('studioRemoveResidue'));
   let historyWarning='';
   buttons.forEach(button=>button.disabled=true);
   try{
@@ -960,7 +968,7 @@ async function continueFromSelectedResult(nextMode,branchParentId){
     const selectedCard=[...deps.$('resultsGrid').querySelectorAll('.result-card')].find(card=>card.querySelector('img')?.getAttribute('src')===selected);
     const branchSource=branchParentId||selectedCard?.querySelector('[data-seed]')?.dataset.sampleId||deps.current?.id;
     await deps.uploadSourceImage(new File([blob],name,{type:blob.type}));
-    if(window.StudioGuidance&&branchSource)await window.StudioGuidance.recordBranch({sourceId:branchSource,childId:deps.current.id,result:url,task:selectedCard?.querySelector('[data-seed]')?.dataset.task||nextMode}).catch(error=>{historyWarning=` Chưa lưu được lịch sử: ${error.message}`;});
+    if(window.StudioGuidance&&branchSource)await window.StudioGuidance.recordBranch({sourceId:branchSource,childId:deps.current.id,result:url,task:residue?'inpaint':selectedCard?.querySelector('[data-seed]')?.dataset.task||nextMode}).catch(error=>{historyWarning=` Chưa lưu được lịch sử: ${error.message}`;});
     if(deps.activityState?.jobId)deps.dismissedProgressJobs.add(deps.activityState.jobId);
     for(const id of ['activityCenter','editorLiveProgress','chromaLiveProgress','editorPromptTrace','chromaPromptTrace']){
       const panel=deps.$(id);if(panel)panel.hidden=true;
@@ -970,9 +978,10 @@ async function continueFromSelectedResult(nextMode,branchParentId){
     window.AtelierStore?.set({selectedResult:''});
     if(deps.activeJobId)deps.setActiveJob(null);
     deps.setStudioMode(nextMode);deps.setTool('add');
-    deps.setMessage(`Đã dùng phương án đã chọn làm ảnh nguồn mới. ${nextMode==='character'?'Nhận diện nhân vật rồi chọn tư thế hoặc biểu cảm.':nextMode==='makeup'?'Nhận diện khuôn mặt và chọn phong cách trang điểm.':nextMode==='enhance'?'Chọn cách cải thiện và xem thử một vùng.':nextMode==='outpaint'?'Chọn khung mở rộng mới.':nextMode==='inpaint'?'Chọn vùng cần xóa.':'Chọn trang phục và vùng cần thay.'}${historyWarning}`,historyWarning?'error':'success');
+    if(residue)window.ImageEnhancement.openResidue(deps.outputUrl(residue.directory+'/removal_mask.png'));
+    deps.setMessage(`Đã dùng phương án đã chọn làm ảnh nguồn mới. ${residue?'Tô sát vệt sót, rồi xem thử ở 100%.':nextMode==='character'?'Nhận diện nhân vật rồi chọn tư thế hoặc biểu cảm.':nextMode==='makeup'?'Nhận diện khuôn mặt và chọn phong cách trang điểm.':nextMode==='enhance'?'Chọn cách cải thiện và xem thử một vùng.':nextMode==='outpaint'?'Chọn khung mở rộng mới.':nextMode==='inpaint'?'Chọn vùng cần xóa.':'Chọn trang phục và vùng cần thay.'}${historyWarning}`,historyWarning?'error':'success');
   }catch(error){deps.setMessage(error.message,'error');}
-  finally{refreshContinuationActions();}
+  finally{if(residue)deps.$('studioRemoveResidue').disabled=false;refreshContinuationActions();}
 }
 
 function showCompare(before, after) {
@@ -1716,6 +1725,7 @@ function setActiveJob(jobId) {
     activityState={jobId,taskType:deps.studioMode==='chroma'?'text-to-image':deps.studioMode==='body'?'character':deps.studioMode,status:'running',stage:'preparing',startedAt:new Date().toISOString(),events:[],results:[]};
     renderActivity(activityState);
   } else localStorage.removeItem('activeJobId');
+  window.ServiceManagerUI?.syncRestart();
   deps.$('cancelJobButton').disabled = !jobId;
   deps.$('resumeJobButton').disabled = !jobId;
   deps.$('jobProgress').hidden = !jobId;
@@ -1723,7 +1733,7 @@ function setActiveJob(jobId) {
   if(jobEventSource){jobEventSource.close();jobEventSource=null;}
   if (jobId) connectJobStream(jobId);
   if(activityClockTimer)clearInterval(activityClockTimer);
-  if(jobId)activityClockTimer=setInterval(()=>activityState&&renderActivity(activityState),1000);
+  if(jobId)activityClockTimer=setInterval(refreshActivityClock,1000);
 }
 
 function connectJobStream(jobId){
@@ -1755,6 +1765,27 @@ function generationProgressInfo(state){
   return {done,progress,measured,elapsed,eta,percent:Math.round(progress*100)};
 }
 
+function activityTiming(state,done){
+  const finalizing=['inpaint-blending','inpaint-texture-recovery','inpaint-structural-refine','inpaint-structural-analysis','inpaint-saving','inpaint-variant-complete'].includes(state.stage);
+  const lastUpdate=Date.parse(state.updatedAt||state.startedAt||new Date()),staleSeconds=Math.max(0,(Date.now()-lastUpdate)/1000),stalled=!done&&(state.stalled===true||staleSeconds>=300);
+  return {finalizing,stalled};
+}
+
+function liveEta(state,info){
+  const {stalled,finalizing}=activityTiming(state,info.done);
+  return info.done?'Đã kết thúc':stalled?'Có thể đã treo':finalizing?'Sắp xong':'Còn lại (ước tính) '+formatDuration(info.eta);
+}
+
+function refreshActivityClock(){
+  const state=activityState;if(!state)return;
+  const info=generationProgressInfo(state),done=info.done,{finalizing,stalled}=activityTiming(state,done);
+  deps.$('activityElapsed').textContent=formatDuration(info.elapsed);deps.$('activityEta').textContent=done?'00:00':stalled?'Có thể đã treo':finalizing?'Sắp xong':formatDuration(info.eta);
+  const target=state.taskType==='text-to-image'?deps.$('chromaLiveProgress'):deps.$('editorLiveProgress');
+  const live=target?.querySelector('[data-live-status]');if(!live)return;
+  live.querySelector('[data-live-elapsed]')?.replaceChildren(`Đã chạy ${formatDuration(info.elapsed)}`);
+  live.querySelector('[data-live-eta]')?.replaceChildren(liveEta(state,info));
+}
+
 function closeGenerationProgress(){
   if(!activityState)return;
   dismissedProgressJobs.add(activityState.jobId);
@@ -1779,6 +1810,12 @@ function updateProgressVisibility(){
   deps.$('activityCenter').hidden=dismissed||Boolean(visible);
 }
 
+function resultImageUrl(item) {
+  const url = deps.outputUrl(item.file);
+  if (item.updatedAt == null) return url;
+  return url + (url.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(item.updatedAt);
+}
+
 function renderGenerationLive(state,progress,elapsed,eta,done){
   const target=state.taskType==='text-to-image'?deps.$('chromaLiveProgress'):['inpaint','anatomy-inpaint','tryon','outpaint','enhance','makeup','character'].includes(state.taskType)?deps.$('editorLiveProgress'):null;
   if(!target)return;
@@ -1792,6 +1829,7 @@ function renderGenerationLive(state,progress,elapsed,eta,done){
   if(!liveContent){liveContent=document.createElement('div');liveContent.dataset.liveStatus='';liveContent.className='generation-live-status';target.prepend(liveContent);}
   const preview=state.preview?.file||state.preview?.url||(state.results||[]).at(-1)?.file;
   const previewUrl=preview?deps.outputUrl(preview):'';
+  const previewVersion=state.preview?.updatedAt??((state.preview?.file||state.preview?.url)?preview:state.results?.at(-1)?.updatedAt??preview)??'';
   const stage=state.taskType==='outpaint'&&state.stage==='inpaint-generating'?'Đang mở rộng ảnh':STAGE_LABELS[state.stage]||state.stage||'Đang chuẩn bị';
   const title=done?(state.status==='completed'?'Đã hoàn tất':state.status==='failed'?'Tạo ảnh gặp lỗi':'Đã hủy'):stage;
   const steps=state.totalSteps?`Bước ${state.currentStep||0}/${state.totalSteps}`:'Đang chờ số bước';
@@ -1799,7 +1837,9 @@ function renderGenerationLive(state,progress,elapsed,eta,done){
   const events=(state.events||[]).slice(-20).map(event=>`<li>${escapeHtml(event.message)}</li>`).join('');
   const phases=['Chuẩn bị','Nạp model','Tạo ảnh','Hoàn thiện và lưu','Hoàn tất'];
   const phase=state.status==='completed'?4:/saving|decoding|blending|refine|analysis|variant-complete|seam-repair|texture-recovery|layout-ready/.test(state.stage||'')?3:/generating|^result$|^preview$/.test(state.stage||'')?2:/model|loading/.test(state.stage||'')?1:0;
-  liveContent.innerHTML=`<div class="generation-live-preview">${previewUrl?`<img src="${escapeHtml(previewUrl)}?v=${encodeURIComponent(state.preview?.updatedAt||state.updatedAt||'')}" alt="Ảnh xem trước"><span>Ảnh xem trước</span>`:`<div class="activity-empty">${escapeHtml(stage)}</div>`}</div><div class="generation-live-copy"><div class="generation-live-head"><strong>${escapeHtml(title)}</strong><small>${info.measured?info.percent+'%':'Đang xử lý'}</small></div><small>${[variants,steps,state.model,state.seed!==undefined?'Seed '+state.seed:'',state.width&&state.height?state.width+' × '+state.height:''].filter(Boolean).map(escapeHtml).join(' · ')}</small><div class="generation-live-bar ${!info.measured&&!done?'indeterminate':''}" role="progressbar" aria-label="Tiến trình tạo ảnh" aria-valuemin="0" aria-valuemax="100" ${info.measured?`aria-valuenow="${info.percent}"`:''}><span style="width:${info.measured?info.percent:35}%"></span></div><div class="generation-live-stats"><span>Đã chạy ${formatDuration(info.elapsed)}</span><span>${done?'Đã kết thúc':'Còn lại (ước tính) '+formatDuration(info.eta)}</span></div>${state.error?`<p class="generation-error">${escapeHtml(state.error)}</p>`:''}<details class="generation-details" ${detailsOpen?'open':''}><summary>Chi tiết</summary><ol class="generation-phases">${phases.map((label,index)=>`<li class="${index<phase?'complete':index===phase?'current':''}">${label}</li>`).join('')}</ol><small>${state.device==='cuda'?'VRAM '+Number(state.currentVramMb||state.peakVramMb||0).toFixed(0)+' MB':'Thiết bị: '+(state.device||'Đang xác định')}</small><ul>${events||'<li>Đang chờ sự kiện xử lý.</li>'}</ul></details><div class="generation-live-actions">${done?`<button type="button" data-inline-result ${!(state.results||[]).length?'disabled':''}>Xem kết quả</button><button type="button" data-inline-close>Đóng</button>`:'<button type="button" class="danger" data-inline-cancel>Hủy an toàn</button>'}</div></div>`;
+  const renderSignature=JSON.stringify([state.jobId,state.status,state.stage,info.percent,info.measured,previewUrl,previewVersion,state.currentStep,state.totalSteps,state.currentVariant,state.totalVariants,state.model,state.seed,state.width,state.height,state.device,state.currentVramMb,state.peakVramMb,state.error,state.cancelRequested,state.events,(state.results||[]).length]);
+  if(liveContent.dataset.renderSignature===renderSignature){refreshActivityClock();return;}liveContent.dataset.renderSignature=renderSignature;
+  liveContent.innerHTML=`<div class="generation-live-preview">${previewUrl?`<img src="${escapeHtml(previewUrl)}?v=${encodeURIComponent(previewVersion)}" alt="Ảnh xem trước"><span>Ảnh xem trước</span>`:`<div class="activity-empty">${escapeHtml(stage)}</div>`}</div><div class="generation-live-copy"><div class="generation-live-head"><strong>${escapeHtml(title)}</strong><small>${info.measured?info.percent+'%':'Đang xử lý'}</small></div><small>${[variants,steps,state.model,state.seed!==undefined?'Seed '+state.seed:'',state.width&&state.height?state.width+' × '+state.height:''].filter(Boolean).map(escapeHtml).join(' · ')}</small><div class="generation-live-bar ${!info.measured&&!done?'indeterminate':''}" role="progressbar" aria-label="Tiến trình tạo ảnh" aria-valuemin="0" aria-valuemax="100" ${info.measured?`aria-valuenow="${info.percent}"`:''}><span style="width:${info.measured?info.percent:35}%"></span></div><div class="generation-live-stats"><span data-live-elapsed>Đã chạy ${formatDuration(info.elapsed)}</span><span data-live-eta>${liveEta(state,info)}</span></div>${state.error?`<p class="generation-error">${escapeHtml(state.error)}</p>`:''}<details class="generation-details" ${detailsOpen?'open':''}><summary>Chi tiết</summary><ol class="generation-phases">${phases.map((label,index)=>`<li class="${index<phase?'complete':index===phase?'current':''}">${label}</li>`).join('')}</ol><small>${state.device==='cuda'?'VRAM '+Number(state.currentVramMb||state.peakVramMb||0).toFixed(0)+' MB':'Thiết bị: '+(state.device||'Đang xác định')}</small><ul>${events||'<li>Đang chờ sự kiện xử lý.</li>'}</ul></details><div class="generation-live-actions">${done?`<button type="button" data-inline-result ${!(state.results||[]).length?'disabled':''}>Xem kết quả</button><button type="button" data-inline-close>Đóng</button>`:'<button type="button" class="danger" data-inline-cancel>Hủy an toàn</button>'}</div></div>`;
   const guidance=window.StudioGuidance?.stageHint(state);if(guidance){const paragraph=document.createElement('p');paragraph.className='generation-stage-hint';paragraph.textContent=guidance;target.querySelector('.generation-live-copy')?.append(paragraph);}
   const collapseButton=document.createElement('button');collapseButton.type='button';collapseButton.className='generation-live-toggle';
   const syncCollapse=()=>{const collapsed=target.classList.contains('is-collapsed');collapseButton.textContent=collapsed?'Mở tiến trình':'Thu gọn';collapseButton.setAttribute('aria-expanded',String(!collapsed));collapseButton.setAttribute('aria-label',collapsed?'Mở chi tiết tiến trình':'Thu gọn tiến trình');};
@@ -1813,15 +1853,14 @@ function renderGenerationLive(state,progress,elapsed,eta,done){
 function renderActivity(state){
   window.MakeupCompare?.update(state);
   window.StudioGuidance?.observeJob(state);
-  activityState=state;const center=deps.$('activityCenter');
+  activityState=state;window.ServiceManagerUI?.syncRestart();const center=deps.$('activityCenter');
   const progress=activityProgress(state),percent=Math.round(progress*100),done=['completed','cancelled','failed'].includes(state.status),usesInlineProgress=['inpaint','tryon','outpaint','enhance','makeup','character','text-to-image'].includes(state.taskType);
   center.hidden=usesInlineProgress&&!done;
   if(done&&usesInlineProgress)center.hidden=true;
   center.classList.toggle('done',done);deps.$('activityProgressBar').style.width=`${percent}%`;deps.$('activityPercent').textContent=`${percent}%`;
   const progressInfo=generationProgressInfo(state),elapsed=progressInfo.elapsed,eta=progressInfo.eta;
   deps.$('activityPercent').textContent=progressInfo.measured?`${percent}%`:'Đang xử lý';
-  const finalizing=['inpaint-blending','inpaint-texture-recovery','inpaint-structural-refine','inpaint-structural-analysis','inpaint-saving','inpaint-variant-complete'].includes(state.stage);
-  const lastUpdate=Date.parse(state.updatedAt||state.startedAt||new Date()),staleSeconds=Math.max(0,(Date.now()-lastUpdate)/1000),stalled=!done&&(state.stalled===true||staleSeconds>=300);
+  const {finalizing,stalled}=activityTiming(state,done);
   deps.$('activityElapsed').textContent=formatDuration(elapsed);deps.$('activityEta').textContent=done?'00:00':stalled?'Có thể đã treo':finalizing?'Sắp xong':formatDuration(eta);
   const gpuTotal=Number(state.gpuMemoryMb||0),gpuUsed=Math.min(Number(state.currentVramMb||state.peakVramMb||0),gpuTotal||Infinity);
   deps.$('activityGpu').textContent=state.device==='cuda'?`${gpuUsed.toFixed(0)} / ${gpuTotal.toFixed(0)} MB`:'CPU';
@@ -1831,10 +1870,10 @@ function renderActivity(state){
 deps.$('activitySubtitle').textContent=[imagePart,variantPart,seedPart,stepPart,done?`${(state.results||[]).length} kết quả`:`${progressInfo.measured?percent+'%':'Đang xử lý'} · ${state.sampleId||''}`].filter(Boolean).join(' · ');
   deps.$('activityCancel').disabled=!activeJobId||done;deps.$('activityClose').hidden=!done;deps.$('activityResultCount').textContent=String((state.results||[]).length);
     const stages=state.taskType==='character'?['character-validating','character-loading','character-processing','character-checking','character-saving','done']:state.taskType==='makeup'?['makeup-detecting','makeup-processing','makeup-saving','done']:state.taskType==='enhance'?['enhance-validating','enhance-model-loading','enhance-processing','enhance-checking','done']:state.taskType==='outpaint'?OUTPAINT_STAGES.filter(stage=>(stage!=='outpaint-seam-repair'||state.seamRepair)&&(stage!=='inpaint-texture-recovery'||(state.detailPass&&!state.materialRefine))&&(stage!=='outpaint-material-refine'||state.materialRefine||state.sourceEnhance)):['inpaint','anatomy-inpaint'].includes(state.taskType)?INPAINT_STAGES:state.taskType==='text-to-image'?TEXT_TO_IMAGE_STAGES:PIPELINE_STAGES;let currentIndex=stages.indexOf(state.stage);if(state.stage==='inpaint-model-release')currentIndex=2;if(state.stage==='inpaint-variant-complete')currentIndex=10;currentIndex=Math.max(0,currentIndex);
-  deps.$('activityTimeline').innerHTML=stages.map((stage,index)=>`<div class="activity-stage ${stage===state.stage||(state.stage==='inpaint-model-release'&&stage==='inpaint-model-loading')||(state.stage==='inpaint-variant-complete'&&stage==='inpaint-blending')?'current':''} ${(state.status==='completed'||index<currentIndex)?'complete':''}"><span class="stage-dot"></span><span>${STAGE_LABELS[stage]}</span><span>${stage===state.stage&&!done?'Đang chạy':state.status==='completed'||index<currentIndex?'Hoàn tất':'Chờ'}</span></div>`).join('');
-  const results=state.results||[];deps.$('activityResults').innerHTML=results.length?results.slice(-12).reverse().map((item)=>`<article class="live-result"><img src="${escapeHtml(deps.outputUrl(item.file))}" alt="Kết quả ${escapeHtml(item.seed||'')}"><strong>${escapeHtml(item.sampleId?.split('/').pop()||`Seed ${item.seed}`)}</strong><small>${item.seed!==undefined?`Seed ${escapeHtml(item.seed)}`:''}${item.kind==='inpaint'?` · ngoài mask ${(Number(item.outsideMaskMAE||0)*100).toFixed(3)}%`:['text-to-image','outpaint','enhance','makeup','character'].includes(item.kind)?'':` · điểm ${Number(item.qualityScore||0).toFixed(1)}`}</small></article>`).join(''):'<div class="activity-empty">Kết quả sẽ xuất hiện tại đây ngay khi phương án đầu tiên hoàn tất.</div>';
-  const events=state.events||[];deps.$('activityLog').innerHTML=events.length?events.slice(-30).reverse().map((event)=>`<div><time>${new Date(event.timestamp).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</time><span>${escapeHtml(event.message)}</span></div>`).join(''):'<div class="activity-empty">Đang chờ sự kiện đầu tiên…</div>';
-  const preview=state.preview?.file||state.preview?.url||results.at(-1)?.file;deps.$('activityPreview').hidden=!preview;if(preview){deps.$('activityPreviewImage').src=`${deps.outputUrl(preview)}?v=${encodeURIComponent(state.preview?.updatedAt||state.updatedAt||'')}`;deps.$('activityPreviewTitle').textContent=done?'Ảnh cuối cùng':'Bản xem trước trực tiếp';deps.$('activityPreviewMeta').textContent=`${stageLabel}${stepPart?` · ${stepPart}`:''}${variantPart?` · ${variantPart}`:''}`;}
+  const timeline=deps.$('activityTimeline'),timelineSignature=JSON.stringify([stages,state.stage,state.status,currentIndex]);if(timeline.dataset.renderSignature!==timelineSignature){timeline.dataset.renderSignature=timelineSignature;timeline.innerHTML=stages.map((stage,index)=>`<div class="activity-stage ${stage===state.stage||(state.stage==='inpaint-model-release'&&stage==='inpaint-model-loading')||(state.stage==='inpaint-variant-complete'&&stage==='inpaint-blending')?'current':''} ${(state.status==='completed'||index<currentIndex)?'complete':''}"><span class="stage-dot"></span><span>${STAGE_LABELS[stage]}</span><span>${stage===state.stage&&!done?'Đang chạy':state.status==='completed'||index<currentIndex?'Hoàn tất':'Chờ'}</span></div>`).join('');}
+  const results=state.results||[],resultsHost=deps.$('activityResults'),resultsSignature=JSON.stringify(results.slice(-12));if(resultsHost.dataset.renderSignature!==resultsSignature){resultsHost.dataset.renderSignature=resultsSignature;resultsHost.innerHTML=results.length?results.slice(-12).reverse().map((item)=>`<article class="live-result"><img src="${escapeHtml(resultImageUrl(item))}" alt="Kết quả ${escapeHtml(item.seed||'')}"><strong>${escapeHtml(item.sampleId?.split('/').pop()||`Seed ${item.seed}`)}</strong><small>${item.seed!==undefined?`Seed ${escapeHtml(item.seed)}`:''}${item.kind==='inpaint'?` · ngoài mask ${(Number(item.outsideMaskMAE||0)*100).toFixed(3)}%`:['text-to-image','outpaint','enhance','makeup','character'].includes(item.kind)?'':` · điểm ${Number(item.qualityScore||0).toFixed(1)}`}</small></article>`).join(''):'<div class="activity-empty">Kết quả sẽ xuất hiện tại đây ngay khi phương án đầu tiên hoàn tất.</div>';}
+  const events=state.events||[],log=deps.$('activityLog'),logSignature=JSON.stringify(events.slice(-30));if(log.dataset.renderSignature!==logSignature){log.dataset.renderSignature=logSignature;log.innerHTML=events.length?events.slice(-30).reverse().map((event)=>`<div><time>${new Date(event.timestamp).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</time><span>${escapeHtml(event.message)}</span></div>`).join(''):'<div class="activity-empty">Đang chờ sự kiện đầu tiên…</div>';}
+  const preview=state.preview?.file||state.preview?.url||results.at(-1)?.file;deps.$('activityPreview').hidden=!preview;if(preview){deps.$('activityPreviewImage').src=`${deps.outputUrl(preview)}?v=${encodeURIComponent(state.preview?.updatedAt||(!(state.preview?.file||state.preview?.url)&&results.at(-1)?.updatedAt)||state.updatedAt||'')}`;deps.$('activityPreviewTitle').textContent=done?'Ảnh cuối cùng':'Bản xem trước trực tiếp';deps.$('activityPreviewMeta').textContent=`${stageLabel}${stepPart?` · ${stepPart}`:''}${variantPart?` · ${variantPart}`:''}`;}
   renderGenerationLive(state,progress,elapsed,eta,done);
   deps.renderRunPromptTraces(state);
   if((['inpaint','tryon','outpaint','enhance','makeup','character'].includes(state.taskType)||(state.taskType==='text-to-image'&&deps.studioMode==='chroma'))&&currentAppView==='create'){
@@ -1910,11 +1949,12 @@ function jobProgress(job){if(['enhance','makeup','character'].includes(job.taskT
 
 async function runJobAction(action,jobId,button){button.disabled=true;try{if(action==='results'){const response=await fetch('/api/job-status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jobId})}),state=await response.json();if(!response.ok||!state.ok)throw new Error(state.error||'Không thể mở kết quả đã lưu.');deps.showGenerationResult(state);return;}if(action==='resume'){setActiveJob(jobId);await resumeActiveJob();}else if(action==='cancel'){setActiveJob(jobId);await cancelActiveJob();}await loadJobsOverview();}catch(error){deps.setMessage(error.message,'error');button.disabled=false;}}
 
-async function loadJobsOverview(){
+async function loadJobsOverview(force=false){
   const root=deps.$('jobsOverview');if(!root)return;
   try{
     const response=await fetch('/api/jobs'),result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Không thể đọc danh sách tác vụ');
     const jobs=result.jobs||[],running=jobs.filter((job)=>['running','cancelling'].includes(job.status)),interrupted=jobs.filter((job)=>job.status==='interrupted'),completed=jobs.filter((job)=>job.status==='completed'),failed=jobs.filter((job)=>['failed','cancelled'].includes(job.status));
+    const signature=JSON.stringify(jobs);if(!force&&root.dataset.jobsSignature===signature){window.WorkQueue?.render(root).catch(error=>deps.setMessage(error.message,'error'));return;}root.dataset.jobsSignature=signature;
     const attention=running.length+interrupted.length+failed.filter(job=>job.status==='failed').length;
     const summaryTitle=running.length?`${running.length} tác vụ đang xử lý`:interrupted.length?`${interrupted.length} tác vụ đang chờ tiếp tục`:'Mọi tác vụ đã ổn định';
     root.innerHTML=`<section class="jobs-command"><div class="jobs-command-status"><span class="live-dot ${running.length?'active':''}"></span><div><span class="card-kicker">TRẠNG THÁI HỆ THỐNG</span><strong>${summaryTitle}</strong><small>${attention?`${attention} mục cần theo dõi`:'Không có việc cần xử lý'} · cập nhật ${new Date().toLocaleTimeString('vi-VN')}</small></div></div><div class="jobs-command-actions">${interrupted[0]?`<button class="primary" data-job-action="resume" data-job-id="${escapeHtml(interrupted[0].jobId)}">Tiếp tục tác vụ</button>`:''}<button data-jobs-refresh aria-label="Làm mới danh sách tác vụ">↻ Làm mới</button></div></section>
@@ -1923,8 +1963,8 @@ async function loadJobsOverview(){
       <details class="jobs-maintenance"><summary><span><span class="card-kicker">QUẢN LÝ DỮ LIỆU</span><strong>Checkpoint và tác vụ cũ</strong></span><span aria-hidden="true">⌄</span></summary><div><p>Xóa trạng thái của tác vụ đã hoàn tất hoặc đã hủy. Ảnh và báo cáo vẫn được giữ nguyên.</p><button data-jobs-cleanup>Dọn checkpoint cũ</button></div></details>`;
     window.WorkQueue?.render(root).catch(error=>deps.setMessage(error.message,'error'));
     root.querySelectorAll('.jobs-list .job-card').forEach((card,index)=>{const job=jobs[index];if(['outpaint','text-to-image','enhance','makeup','character'].includes(job.taskType)&&(job.comparison||(job.results||[]).some(item=>item.file||item.image))){const button=document.createElement('button');button.textContent=job.comparison?'Mở bảng so sánh':job.taskType==='character'?'Xem tư thế & biểu cảm':job.taskType==='makeup'?'Xem ảnh trang điểm':job.taskType==='enhance'?'Xem ảnh cải thiện':job.taskType==='text-to-image'?'Xem ảnh đã tạo':'Xem ảnh mở rộng';button.dataset.jobAction='results';button.dataset.jobId=job.jobId;card.querySelector('.job-foot>div').append(button);}});
-    root.querySelector('[data-jobs-refresh]')?.addEventListener('click',loadJobsOverview);for(const button of root.querySelectorAll('[data-job-action]'))button.addEventListener('click',()=>runJobAction(button.dataset.jobAction,button.dataset.jobId,button));for(const filter of root.querySelectorAll('[data-job-filter]'))filter.addEventListener('click',()=>{for(const button of root.querySelectorAll('[data-job-filter]')){const selected=button===filter;button.classList.toggle('is-selected',selected);button.setAttribute('aria-pressed',String(selected));}for(const card of root.querySelectorAll('[data-job-group]'))card.hidden=filter.dataset.jobFilter!=='all'&&card.dataset.jobGroup!==filter.dataset.jobFilter;});root.querySelector('[data-jobs-cleanup]')?.addEventListener('click',async()=>{await deps.cleanupOldJobs();await loadJobsOverview();});
-  }catch(error){root.innerHTML=`<section class="jobs-live error"><div><span class="live-dot"></span><div><strong>Không thể tải tác vụ</strong><small>${escapeHtml(readableRequestError(error))}</small></div></div><button data-jobs-refresh>Thử lại</button></section>`;root.querySelector('[data-jobs-refresh]')?.addEventListener('click',loadJobsOverview);}
+    root.querySelector('[data-jobs-refresh]')?.addEventListener('click',()=>loadJobsOverview(true));for(const button of root.querySelectorAll('[data-job-action]'))button.addEventListener('click',()=>runJobAction(button.dataset.jobAction,button.dataset.jobId,button));for(const filter of root.querySelectorAll('[data-job-filter]'))filter.addEventListener('click',()=>{for(const button of root.querySelectorAll('[data-job-filter]')){const selected=button===filter;button.classList.toggle('is-selected',selected);button.setAttribute('aria-pressed',String(selected));}for(const card of root.querySelectorAll('[data-job-group]'))card.hidden=filter.dataset.jobFilter!=='all'&&card.dataset.jobGroup!==filter.dataset.jobFilter;});root.querySelector('[data-jobs-cleanup]')?.addEventListener('click',async()=>{await deps.cleanupOldJobs();await loadJobsOverview();});
+  }catch(error){delete root.dataset.jobsSignature;root.innerHTML=`<section class="jobs-live error"><div><span class="live-dot"></span><div><strong>Không thể tải tác vụ</strong><small>${escapeHtml(readableRequestError(error))}</small></div></div><button data-jobs-refresh>Thử lại</button></section>`;root.querySelector('[data-jobs-refresh]')?.addEventListener('click',()=>loadJobsOverview(true));}
 }
 
 function startJobsLiveUpdates(){clearInterval(jobsRefreshTimer);loadJobsOverview();jobsRefreshTimer=setInterval(()=>{if(!deps.$('hubView').hidden&&deps.$('jobsOverview'))loadJobsOverview();},3000);}
@@ -2045,19 +2085,7 @@ async function restartAtelierWeb(event) {
   if(!confirm('Khởi động lại máy chủ web AI Atelier? Hãy lưu vùng chỉnh sửa trước. Trang sẽ tải lại khi máy chủ sẵn sàng.'))return;
   button.disabled=true;
   try{
-    status.textContent='Đang yêu cầu khởi động lại…';
-    const response=await fetch('/api/restart-web',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true}),signal:AbortSignal.timeout(10000)});
-    const result=await response.json();
-    if(!response.ok||!result.ok)throw new Error(response.status===405?'Máy chủ hiện tại chưa hỗ trợ chức năng này. Hãy khởi động lại bằng start.ps1 một lần.':result.error||'Không thể khởi động lại máy chủ.');
-    status.textContent='Đang chờ máy chủ kết nối lại…';
-    for(let attempt=0;attempt<30;attempt++){
-      await new Promise(resolve=>setTimeout(resolve,1000));
-      try{
-        const healthResponse=await fetch('/api/health',{cache:'no-store',signal:AbortSignal.timeout(1500)}),health=await healthResponse.json();
-        if(healthResponse.ok&&health.ok&&health.instanceId&&health.instanceId!==result.instanceId){location.reload();return;}
-      }catch{}
-    }
-    throw new Error('Máy chủ chưa kết nối lại. Hãy chạy start.ps1 và tải lại trang.');
+    await window.ServiceManagerUI.restartWeb(message=>{status.textContent=message;});
   }catch(error){status.textContent=error.message;button.disabled=false;}
 }
 
@@ -2140,6 +2168,10 @@ async function loadTryonModelOptions(){
   refreshStudioReadiness();
 }
 
+function characterSubjectAction(step){
+  if(['character','body'].includes(studioMode)&&['Nhân vật','Khuôn mặt','Dịch vụ'].includes(step))return window.Character.subjectAction();
+}
+
 function refreshStudioReadiness(){
   const status=deps.$('studioReadiness');if(!status)return;
   if(studioMode==='outpaint')refreshOutpaintPreview();
@@ -2150,11 +2182,15 @@ function refreshStudioReadiness(){
   window.Character?.sync();
   const requirements=['character','body'].includes(studioMode)?window.Character.requirements(hasSource):studioMode==='makeup'?window.Makeup.requirements(hasSource):studioMode==='enhance'?window.ImageEnhancement.requirements(hasSource,hasMask):studioMode==='outpaint'?[['Ảnh',hasSource],['Khung mở rộng',outpaintReady()],['Model',hasModel]]:studioMode==='inpaint'?[['Ảnh',hasSource],['Vùng chỉnh sửa',hasMask],['Model',hasModel]]:studioMode==='chroma'?[['Mô tả',Boolean(deps.$('chromaPrompt')?.value.trim())&&window.NewImage?.promptReady()!==false],['Model',hasModel]]:isDescriptionTryon()?[['Ảnh',hasSource],['Mô tả',Boolean(deps.$('tryonDescription')?.value.trim())],['Vùng chỉnh sửa',hasMask||autoMask],['Model',hasModel]]:[['Ảnh',hasSource],['Trang phục',hasReference],['Vùng chỉnh sửa',hasMask||autoMask],['Model',hasModel]];
   const next=requirements.find((item)=>!item[1]),ready=!next;
+  const subject=characterSubjectAction(next?.[0]),poseBlocked=next?.[0]==='Pipeline tư thế';
+  status.classList.toggle('pose-blocked',poseBlocked);
   const toolGuides={add:'Tô lên vùng cần chỉnh sửa trên ảnh.',erase:'Tô để loại khỏi vùng chỉnh sửa.',protect:'Đánh dấu vùng cần giữ nguyên.',ai:'Nhấp vào vật thể để AI tạo mask.',person:'Chọn nhân vật cần chỉnh sửa trên ảnh.'};
   const guide=['character','body'].includes(studioMode)?deps.$('characterStatus').textContent:studioMode==='makeup'?deps.$('makeupStatus').textContent:studioMode==='enhance'?deps.$('enhanceStatus').textContent:studioMode==='outpaint'?deps.$('outpaintGeometryHint').textContent:ready?(studioMode==='chroma'?'Mô tả và model đã sẵn sàng.':'Ảnh, vùng chỉnh sửa và model đã sẵn sàng.'):next[0]==='Mô tả'?(studioMode==='tryon'?'Mô tả trang phục hoặc phụ kiện mới.':(window.NewImage?.promptReady()===false?'Mô tả vượt giới hạn model. Xem phần kiểm tra và chỉnh nội dung.':'Nhập nội dung ảnh bạn muốn tạo.')):next[0]==='Ảnh'?'Chọn ảnh nguồn để bắt đầu.':next[0]==='Trang phục'?'Thêm ảnh trang phục tham chiếu.':next[0]==='Model'?'Chọn hoặc tải model phù hợp.':toolGuides[deps.tool]||toolGuides.add;
-  status.classList.toggle('is-ready',ready);status.innerHTML=`<div><span class="studio-ready-dot"></span><div><strong>${ready?'Sẵn sàng tạo kết quả':`Cần thêm: ${next[0]}`}</strong><small class="studio-requirements">${requirements.map(([label,done])=>`${done?'✓':'○'} ${label}`).join(' · ')}</small><small class="studio-guide">${guide}</small></div></div><button id="studioNextAction">${ready?'Đi đến nút tạo':next[0]==='Ảnh'?'Chọn ảnh':next[0]==='Trang phục'?(isDescriptionTryon()?'Nhập mô tả':'Thêm ảnh mẫu'):next[0]==='Mô tả'?'Nhập mô tả':['character','body'].includes(studioMode)?(next[0]==='Khuôn mặt'?'Nhận diện khuôn mặt':next[0]==='Nhân vật'?'Nhận diện người':next[0]==='Thay đổi'?'Chọn thay đổi':'Kiểm tra vùng tác động'):studioMode==='tryon'?'Tạo vùng thay':'Chọn vùng'}</button>`;
-  deps.$('studioNextAction').textContent=!ready&&next[0]==='Model'?'Quản lý model':!ready&&studioMode==='makeup'&&next[0]!=='Ảnh'?next[0]==='Khuôn mặt'?'Nhận diện khuôn mặt':next[0]==='Mô tả'?'Đọc mô tả':next[0]==='Vùng trang điểm'?'Chọn vùng trang điểm':'Thiết lập trang điểm':deps.$('studioNextAction').textContent;
-  deps.$('studioNextAction').addEventListener('click',()=>{if(ready){revealStudioCreateAction();}else if(['character','body'].includes(studioMode)&&next[0]!=='Ảnh'){window.Character.focus();}else if(studioMode==='makeup'&&next[0]!=='Ảnh'){window.Makeup.focus();}else if(next[0]==='Hai phía viền'){window.ImageEnhancement.pickMissingPoint();}else if(next[0]==='Model')deps.openModelManager();else if(next[0]==='Mô tả'){tryonPromptField().scrollIntoView({behavior:'smooth',block:'center'});tryonPromptField().focus();}else if(next[0]==='Khung mở rộng')deps.$('outpaintWidth').focus();else if(next[0]==='Ảnh')deps.$('sourceImageFile').click();else if(next[0]==='Trang phục')deps.$('garmentFile').click();else{deps.setTool('add');deps.$('addTool').scrollIntoView({behavior:'smooth',block:'center'});}});
+  status.classList.toggle('is-ready',ready);status.innerHTML=`<div><span class="studio-ready-dot"></span><div><strong>${ready?'Sẵn sàng tạo kết quả':`Cần thêm: ${next[0]}`}</strong><small class="studio-requirements">${requirements.map(([label,done])=>`${done?'✓':'○'} ${label}`).join(' · ')}</small><small class="studio-guide"></small></div></div><button id="studioNextAction">${ready?'Đi đến nút tạo':next[0]==='Ảnh'?'Chọn ảnh':next[0]==='Trang phục'?(isDescriptionTryon()?'Nhập mô tả':'Thêm ảnh mẫu'):next[0]==='Mô tả'?'Nhập mô tả':['character','body'].includes(studioMode)?(next[0]==='Khuôn mặt'?'Nhận diện khuôn mặt':next[0]==='Nhân vật'?'Nhận diện người':next[0]==='Thay đổi'?'Chọn thay đổi':'Kiểm tra vùng tác động'):studioMode==='tryon'?'Tạo vùng thay':'Chọn vùng'}</button>`;
+  status.querySelector('.studio-guide').textContent=guide;
+  deps.$('studioNextAction').disabled=Boolean(subject?.disabled);
+  deps.$('studioNextAction').textContent=subject?subject.label:poseBlocked?window.Character.anatomyActionLabel:!ready&&next[0]==='Model'?'Quản lý model':!ready&&studioMode==='makeup'&&next[0]!=='Ảnh'?next[0]==='Khuôn mặt'?'Nhận diện khuôn mặt':next[0]==='Mô tả'?'Đọc mô tả':next[0]==='Vùng trang điểm'?'Chọn vùng trang điểm':'Thiết lập trang điểm':deps.$('studioNextAction').textContent;
+  deps.$('studioNextAction').addEventListener('click',()=>{if(subject){subject.run();}else if(poseBlocked){window.Character.openAnatomy();}else if(!ready&&next[0]==='Model'){deps.openModelManager();}else if(ready){revealStudioCreateAction();}else if(['character','body'].includes(studioMode)&&next[0]!=='Ảnh'){window.Character.focus();}else if(studioMode==='makeup'&&next[0]!=='Ảnh'){window.Makeup.focus();}else if(next[0]==='Hai phía viền'){window.ImageEnhancement.pickMissingPoint();}else if(next[0]==='Model')deps.openModelManager();else if(next[0]==='Mô tả'){tryonPromptField().scrollIntoView({behavior:'smooth',block:'center'});tryonPromptField().focus();}else if(next[0]==='Khung mở rộng')deps.$('outpaintWidth').focus();else if(next[0]==='Ảnh')deps.$('sourceImageFile').click();else if(next[0]==='Trang phục')deps.$('garmentFile').click();else{deps.setTool('add');deps.$('addTool').scrollIntoView({behavior:'smooth',block:'center'});}});
   const steps=[...document.querySelectorAll('.journey-steps li')];steps.forEach((step,index)=>step.classList.toggle('complete',index===0?hasSource:index===1?(studioMode==='outpaint'?outpaintReady():hasMask):index===2?['inpaint','outpaint'].includes(studioMode)||(studioMode==='tryon'&&isDescriptionTryon()?Boolean(deps.$('tryonDescription').value.trim()):hasReference):false));
   const resultReady=Boolean(deps.studioViewingResult||deps.studioSelectedResult||deps.studioPendingResult);
   steps.forEach((step,index)=>{if(index===3&&!['character','body'].includes(studioMode)){step.querySelector('strong').textContent='Tạo và so sánh';step.querySelector('small').textContent=resultReady?'Xem và chọn kết quả':'Sinh phương án';step.classList.toggle('complete',resultReady);}step.setAttribute('aria-current',step.classList.contains('active')?'step':'false');});
@@ -2205,7 +2241,10 @@ function updateStudioCommandVisibility(key,{attention=false,error=false,collapse
 function updateStudioCommandBar(state={}){
   const bar=deps.$('studioCommandBar'),primary=deps.$('studioPrimaryAction'),copy=deps.$('studioCommandTitle'),hint=deps.$('studioCommandHint'),status=bar?.querySelector('.studio-command-state');if(!bar||!primary)return;
   const task=studioMode==='body'?'Tư thế & cơ thể':studioMode==='character'?'Khuôn mặt':studioMode==='makeup'?'Trang điểm':studioMode==='enhance'?'Cải thiện':studioMode==='outpaint'?'Mở rộng ảnh':studioMode==='inpaint'?'Xóa vật thể':studioMode==='chroma'?'Tạo ảnh':'Trang phục';copy.textContent=task;status.classList.toggle('ready',Boolean(state.ready));
-  if(['character','body'].includes(studioMode)&&state.next&&state.next!=='Ảnh'){hint.textContent=deps.$('characterStatus').textContent;primary.disabled=false;primary.dataset.command=state.next==='Vùng tác động'?(studioMode==='body'&&window.Character.bodyChangeType()==='anatomy'?'character-primary':'character-preview'):'character-settings';primary.textContent=state.next==='Khuôn mặt'?'Nhận diện khuôn mặt':state.next==='Nhân vật'?'Nhận diện người':state.next==='Thay đổi'?'Chọn thay đổi cơ thể':state.next==='Bộ phận'?'Chọn bộ phận':state.next==='Vùng tác động'?'Kiểm tra vùng tác động':'Thiết lập '+(studioMode==='body'?'tư thế':'khuôn mặt');return;}
+  if(state.next==='Pipeline tư thế'){hint.textContent=deps.$('characterStatus').textContent;primary.disabled=false;primary.dataset.command='character-anatomy';primary.textContent=window.Character.anatomyActionLabel;return;}
+  const subject=characterSubjectAction(state.next);
+  if(subject){hint.textContent=deps.$('characterStatus').textContent;primary.disabled=subject.disabled;primary.dataset.command='character-subject';primary.textContent=subject.label;return;}
+  if(['character','body'].includes(studioMode)&&state.next&&!['Ảnh','Model'].includes(state.next)){hint.textContent=deps.$('characterStatus').textContent;primary.disabled=false;primary.dataset.command=state.next==='Vùng tác động'?(studioMode==='body'&&window.Character.bodyChangeType()==='anatomy'?'character-primary':'character-preview'):'character-settings';primary.textContent=state.next==='Khuôn mặt'?'Nhận diện khuôn mặt':state.next==='Nhân vật'?'Nhận diện người':state.next==='Thay đổi'?'Chọn thay đổi cơ thể':state.next==='Bộ phận'?'Chọn bộ phận':state.next==='Vùng tác động'?'Kiểm tra vùng tác động':'Thiết lập '+(studioMode==='body'?'tư thế':'khuôn mặt');return;}
   if(studioMode==='makeup'&&state.next&&state.next!=='Ảnh'){hint.textContent=deps.$('makeupStatus').textContent;primary.disabled=false;primary.dataset.command='makeup-settings';primary.textContent=state.next==='Khuôn mặt'?'Nhận diện khuôn mặt':state.next==='Mô tả'?'Đọc mô tả':state.next==='Vùng trang điểm'?'Chọn vùng trang điểm':'Thiết lập trang điểm';return;}
   if(studioMode==='enhance'&&state.next==='Hai phía viền'){hint.textContent=deps.$('edgePointsStatus').textContent;primary.disabled=false;primary.dataset.command='edge-guides';primary.textContent='Chọn điểm còn thiếu';return;}
   if(studioMode==='enhance'&&['Dịch vụ','Kích thước','Model'].includes(state.next)){hint.textContent=deps.$('enhanceStatus').textContent;primary.disabled=false;primary.dataset.command='enhance-settings';primary.textContent='Xem thiết lập cải thiện';return;}
@@ -2276,6 +2315,7 @@ function setStudioMode(mode){
   deps.$('editorCanvas').hidden=['chroma','outpaint'].includes(studioMode)||!deps.sourceImage;deps.$('emptyCanvasState').hidden=studioMode==='chroma'||Boolean(deps.sourceImage);deps.$('loading').hidden=studioMode==='chroma'||deps.$('loading').hidden;
   for(const button of document.querySelectorAll('[data-studio-mode]'))button.classList.toggle('active',button.dataset.studioMode===studioMode);
   window.Character?.setStudioTask(studioMode);
+  deps.$('labelSelect').closest('label').classList.toggle('body-region-label',studioMode==='body');
   const title=deps.$('studioModeTitle'),hint=deps.$('studioModeHint'),heading=document.querySelector('.panel-heading h2'),journeyTitle=document.querySelector('.journey-heading h2'),toolbarHint=document.querySelector('.canvas-toolbar>span:last-child');if(title)title.textContent=studioMode==='body'?'Tư thế & cơ thể':studioMode==='character'?'Khuôn mặt & hướng nhìn':studioMode==='makeup'?'Trang điểm AI':studioMode==='enhance'?'Cải thiện ảnh':studioMode==='outpaint'?'Mở rộng ảnh':studioMode==='inpaint'?'Xóa vật thể':studioMode==='chroma'?'Ảnh mới':'Thay trang phục';if(hint)hint.textContent=studioMode==='body'?'Chọn người, tư thế hoặc bộ phận cần chỉnh rồi kiểm tra khung xương và vùng tác động.':studioMode==='character'?'Chọn khuôn mặt, biểu cảm, hướng nhìn hoặc góc đầu rồi kiểm tra vùng tác động.':studioMode==='makeup'?'Chọn khuôn mặt, phong cách hoặc mô tả riêng rồi so sánh.':studioMode==='enhance'?'Chọn cách cải thiện và xem thử trước khi xử lý toàn ảnh.':studioMode==='outpaint'?'Chọn khung lớn hơn và kéo ảnh để đặt bố cục.':studioMode==='inpaint'?'Tô vùng cần xóa rồi tạo phương án tái tạo.':studioMode==='chroma'?'Nhập mô tả và tạo các phương án mới.':'Chọn ảnh mẫu hoặc mô tả trang phục, sau đó tạo vùng thay.';if(heading)heading.textContent=studioMode==='chroma'?'Tạo ảnh mới':'Chỉnh sửa ảnh';if(journeyTitle)journeyTitle.textContent=studioMode==='chroma'?'Ảnh mới':studioMode==='tryon'?'Thay trang phục':'Vùng chỉnh sửa';if(toolbarHint)toolbarHint.textContent=['character','body'].includes(studioMode)?'Cam: vùng sẽ tạo lại · Xanh: vùng bảo vệ':studioMode==='makeup'?'Đỏ: vùng trang điểm · Xanh: chi tiết cần giữ':studioMode==='enhance'?'Xanh: vùng bảo vệ · Chọn phạm vi tại bảng Thiết lập':studioMode==='chroma'?'Kết quả được lưu tự động trên máy':'Đỏ: vùng sẽ chỉnh · Ngoài vùng: được bảo vệ';
   deps.$('imageInfo').textContent=studioMode==='chroma'?'Ảnh mới từ mô tả':deps.current?`${deps.current.id} · ${deps.sourceImage?.naturalWidth||0} × ${deps.sourceImage?.naturalHeight||0}`:'—';deps.$('deselectImageButton').hidden=studioMode==='chroma';deps.$('saveFullSizeImageButton').hidden=studioMode==='chroma';
   const third=document.querySelector('.journey-steps li:nth-child(3)');if(third){third.querySelector('strong').textContent=studioMode==='inpaint'?'Vùng chỉnh sửa':'Trang phục';third.querySelector('small').textContent=studioMode==='inpaint'?'Không cần ảnh tham chiếu':'Thêm ảnh tham chiếu';}
@@ -2375,7 +2415,7 @@ function setupExperience() {
   for(const node of document.querySelectorAll('.advanced-panel,.lora-panel'))node.classList.add('expert-only');
   for(const id of ['batchTryonButton','cancelJobButton','resumeJobButton','tryonSeed','inpaintSeed','inpaintCount'])deps.$(id)?.closest('label,button')?.classList.add('expert-only');
   deps.$('simpleExperienceButton')?.addEventListener('click',()=>setExperienceMode('simple'));deps.$('expertExperienceButton')?.addEventListener('click',()=>setExperienceMode('expert'));setExperienceMode(localStorage.getItem('studioExperience')||'simple');
-  deps.$('studioPrimaryAction')?.addEventListener('click',()=>{const command=deps.$('studioPrimaryAction').dataset.command;if(command==='run'||command==='character-primary'){if(deps.activeJobId)return deps.setMessage('Một tác vụ đang chạy; hãy đợi hoàn tất hoặc hủy tác vụ hiện tại.','error');(command==='character-primary'?()=>window.Character.run():['character','body'].includes(studioMode)?()=>window.Character.run():studioMode==='makeup'?()=>window.Makeup.run():studioMode==='enhance'?()=>window.ImageEnhancement.run():studioMode==='outpaint'?runOutpaint:studioMode==='inpaint'?deps.runInpaint:studioMode==='chroma'?deps.runChromaGenerate:deps.runTryon)();}else if(command==='cancel')deps.cancelActiveJob().catch((error)=>deps.setMessage(error.message,'error'));else if(command==='results'){deps.showGenerationResult(deps.activityState);}else if(command==='edge-guides'){window.ImageEnhancement.pickMissingPoint();}else if(command==='character-preview'){window.Character.preview();}else if(command==='character-settings'){window.Character.focus();}else if(command==='makeup-settings'){window.Makeup.focus();}else if(command==='enhance-settings'){deps.$('studioEnhancePanel').scrollIntoView({block:'center'});deps.$('enhanceRefresh').focus();}else if(command==='models')deps.openModelManager();else if(command==='prompt'){tryonPromptField().scrollIntoView({behavior:'smooth',block:'center'});tryonPromptField().focus();}else if(command==='garment')deps.$('garmentFile').click();else if(command==='frame')deps.$('outpaintWidth').focus();else if(command==='mask'){deps.setTool('add');deps.$('addTool').focus();}else deps.$('sourceImageFile').click();});
+  deps.$('studioPrimaryAction')?.addEventListener('click',()=>{const command=deps.$('studioPrimaryAction').dataset.command;if(command==='run'||command==='character-primary'){if(deps.activeJobId)return deps.setMessage('Một tác vụ đang chạy; hãy đợi hoàn tất hoặc hủy tác vụ hiện tại.','error');(command==='character-primary'?()=>window.Character.run():['character','body'].includes(studioMode)?()=>window.Character.run():studioMode==='makeup'?()=>window.Makeup.run():studioMode==='enhance'?()=>window.ImageEnhancement.run():studioMode==='outpaint'?runOutpaint:studioMode==='inpaint'?deps.runInpaint:studioMode==='chroma'?deps.runChromaGenerate:deps.runTryon)();}else if(command==='cancel')deps.cancelActiveJob().catch((error)=>deps.setMessage(error.message,'error'));else if(command==='results'){deps.showGenerationResult(deps.activityState);}else if(command==='edge-guides'){window.ImageEnhancement.pickMissingPoint();}else if(command==='character-preview'){window.Character.preview();}else if(command==='character-anatomy'){window.Character.openAnatomy();}else if(command==='character-subject'){window.Character.subjectAction().run();}else if(command==='character-settings'){window.Character.focus();}else if(command==='makeup-settings'){window.Makeup.focus();}else if(command==='enhance-settings'){deps.$('studioEnhancePanel').scrollIntoView({block:'center'});deps.$('enhanceRefresh').focus();}else if(command==='models')deps.openModelManager();else if(command==='prompt'){tryonPromptField().scrollIntoView({behavior:'smooth',block:'center'});tryonPromptField().focus();}else if(command==='garment')deps.$('garmentFile').click();else if(command==='frame')deps.$('outpaintWidth').focus();else if(command==='mask'){deps.setTool('add');deps.$('addTool').focus();}else deps.$('sourceImageFile').click();});
   deps.$('studioCommandToggle')?.addEventListener('click',()=>{if(studioCommandCollapseTimer){clearTimeout(studioCommandCollapseTimer);studioCommandCollapseTimer=null;}const collapse=!deps.$('studioCommandBar').classList.contains('is-collapsed');studioCommandManuallyCollapsed=collapse;setStudioCommandCollapsed(collapse);});
   document.querySelector('.brand')?.addEventListener('click',(event)=>{event.preventDefault();activateAppView('create');});
   for(const button of document.querySelectorAll('[data-view]'))button.addEventListener('click',()=>activateAppView(button.dataset.view));
@@ -2619,7 +2659,7 @@ async function runInpaint() {
     deps.currentRunDirectory = result.directory;
     const sourceCard = `<article class="result-card"><img src="${deps.current.url}" alt="Ảnh gốc"><p>Ảnh gốc</p></article>`;
     deps.$('resultsGrid').innerHTML = sourceCard + result.results.map((item) => `
-      <article class="result-card">
+      <article class="result-card" data-removal-result>
         <img src="${item.image}" alt="Kết quả seed ${item.seed}">
         <p>Seed ${item.seed} · ${result.width} × ${result.height} · ${result.device}<br>Thay đổi ngoài mask: ${(item.outsideMaskMAE * 100).toFixed(3)}% · ${item.removalCheck?.statusLabel||'Chưa kiểm tra phần còn sót'}</p>
         <button data-seed="${item.seed}">Chọn làm kết quả chính</button>
@@ -3354,6 +3394,7 @@ async function init() {
     deps.renderImageOptions(selectedImage?.id);
     if(selectedImage)await deps.loadImage(selectedImage);
     else deps.showEmptyEditorState();
+    await window.ServiceManagerUI?.restoreDraft();
     const persistedJob=localStorage.getItem('activeJobId');
     if(persistedJob){deps.setActiveJob(persistedJob);await deps.pollJobStatus();}
   } catch (error) {
@@ -3808,6 +3849,7 @@ for(const id of ['inpaintSeed','tryonSeed','chromaSeed'])deps.setupSeedControl(i
 },
 function initialize(){
 deps.setupExperience();
+window.ServiceManagerUI?.setupRestart();
 },
 function initialize(){
 window.StudioGuidance?.init();

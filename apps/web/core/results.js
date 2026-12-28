@@ -170,7 +170,7 @@ function presentStudioResults(sourceUrl,selectedUrl=''){
   filmstrip.innerHTML=candidates.map((item,position)=>`<article class="studio-result-thumb" data-tray-index="${item.index}"><button class="studio-result-preview" type="button" aria-label="Xem phương án ${position+1}"><img src="${deps.escapeHtml(item.src)}" alt="${deps.escapeHtml(item.alt)}"></button><div class="studio-result-thumb-copy"><span><strong>Phương án ${position+1}</strong><small>${item.seed?`Seed ${deps.escapeHtml(item.seed)}`:deps.escapeHtml(item.description.split('\n')[0]||'Kết quả mới')}</small></span><span class="studio-selected-mark">✓</span></div><button type="button" data-tray-select ${item.seed?'':'disabled'}>Chọn phương án</button></article>`).join('');
   const titleFor=(item)=>`Phương án ${Math.max(1,candidates.indexOf(item)+1)}`;
   const updateSelection=()=>{const confirmed=candidates.find((item)=>item.src===studioSelectedResult),pending=candidates.find((item)=>item.src===studioPendingResult),viewing=candidates.find((item)=>item.src===studioViewingResult),status=deps.$('studioFocusStatus'),summary=deps.$('studioSelectionSummary');for(const node of filmstrip.querySelectorAll('.studio-result-thumb')){const item=results.find((entry)=>entry.index===Number(node.dataset.trayIndex)),selected=item?.src===studioSelectedResult,staged=item?.src===studioPendingResult&&!selected;node.classList.toggle('is-selected',selected);node.classList.toggle('is-pending',staged);const button=node.querySelector('[data-tray-select]');if(button)button.textContent=selected?'✓ Kết quả cuối':staged?'Chờ xác nhận':'Chọn phương án';}const viewingConfirmed=viewing&&viewing.src===studioSelectedResult,viewingPending=viewing&&viewing.src===studioPendingResult&&!viewingConfirmed;status.className=viewingConfirmed?'is-confirmed':viewingPending?'is-pending':'';status.textContent=viewingConfirmed?'✓ Đã chọn làm kết quả cuối':viewingPending?'Chờ xác nhận':'Đang xem · Chưa chọn';deps.$('studioChooseResult').disabled=!viewing||viewingConfirmed;deps.$('studioChooseResult').textContent=viewingConfirmed?'✓ Đã chọn làm kết quả cuối':viewingPending?'Đã chọn · xác nhận bên phải':'Chọn làm kết quả cuối';summary.className=`studio-selection-summary ${pending?'is-pending':confirmed?'is-confirmed':''}`;deps.$('studioSelectionState').textContent=pending?'LỰA CHỌN CHỜ XÁC NHẬN':confirmed?'ĐÃ XÁC NHẬN KẾT QUẢ CUỐI':'CHƯA CHỌN KẾT QUẢ CUỐI';deps.$('studioSelectionTitle').textContent=pending?titleFor(pending):confirmed?titleFor(confirmed):'Hãy chọn phương án phù hợp';deps.$('studioSelectionHint').textContent=pending?'Xem lại ảnh rồi xác nhận để hoàn tất lựa chọn.':confirmed?'Bạn vẫn có thể xem hoặc đổi sang phương án khác.':'Bạn có thể xem các ảnh khác mà không làm mất lựa chọn.';deps.$('studioConfirmResult').disabled=!pending;deps.$('studioConfirmResult').textContent=confirmed&&!pending?'✓ Đã xác nhận':'Xác nhận kết quả cuối';deps.$('studioSendToReview').disabled=!confirmed;refreshContinuationActions();};
-  const focus=(item)=>{if(!item?.src)return;studioViewingResult=item.src;deps.$('studioCompareBefore').src=cards[item.index].dataset.sourceUrl||sourceUrl;deps.$('studioCompareAfter').src=item.src;deps.$('studioCompareAfterWrap').style.clipPath=`inset(0 ${100-Number(deps.$('studioCompareSlider').value)}% 0 0)`;deps.$('studioCompareStage').hidden=false;const title=titleFor(item),description=item.description.split('\n')[0]||'Kết quả chỉnh sửa mới';deps.$('studioFocusTitle').textContent=title;deps.$('studioFocusDescription').textContent=description;deps.$('studioActionTitle').textContent=title;deps.$('studioActionDescription').textContent=description;deps.$('studioDownloadResult').href=item.src;deps.$('studioDownloadResult').download=`ai-atelier-phuong-an-${Math.max(1,candidates.indexOf(item)+1)}.png`;for(const node of filmstrip.querySelectorAll('.studio-result-thumb'))node.classList.toggle('is-viewing',Number(node.dataset.trayIndex)===item.index);if(typeof syncOutpaintContextActions==='function')syncOutpaintContextActions(cards[item.index]);window.Character?.resultActions?.(cards[item.index]);updateSelection();};
+  const focus=(item)=>{if(!item?.src)return;studioViewingResult=item.src;deps.$('studioCompareBefore').src=cards[item.index].dataset.sourceUrl||sourceUrl;deps.$('studioCompareAfter').src=item.src;deps.$('studioCompareAfterWrap').style.clipPath=`inset(0 ${100-Number(deps.$('studioCompareSlider').value)}% 0 0)`;deps.$('studioCompareStage').hidden=false;const title=titleFor(item),description=item.description.split('\n')[0]||'Kết quả chỉnh sửa mới';deps.$('studioFocusTitle').textContent=title;deps.$('studioFocusDescription').textContent=description;deps.$('studioActionTitle').textContent=title;deps.$('studioActionDescription').textContent=description;deps.$('studioDownloadResult').href=item.src;deps.$('studioDownloadResult').download=`ai-atelier-phuong-an-${Math.max(1,candidates.indexOf(item)+1)}.png`;for(const node of filmstrip.querySelectorAll('.studio-result-thumb'))node.classList.toggle('is-viewing',Number(node.dataset.trayIndex)===item.index);if(typeof syncOutpaintContextActions==='function')syncOutpaintContextActions(cards[item.index]);window.Character?.resultActions?.(cards[item.index]);syncResidueAction(cards[item.index],item.src);updateSelection();};
   const stage=(item)=>{if(!item?.seed)return;if(item.src===studioSelectedResult){studioPendingResult='';focus(item);return;}studioPendingResult=item.src;focus(item);updateSelection();};
   for(const card of filmstrip.querySelectorAll('[data-tray-index]')){const item=results.find((entry)=>entry.index===Number(card.dataset.trayIndex));card.querySelector('.studio-result-preview')?.addEventListener('click',()=>focus(item));card.querySelector('[data-tray-select]')?.addEventListener('click',()=>stage(item));}
   deps.$('studioChooseResult').onclick=()=>stage(candidates.find((item)=>item.src===studioViewingResult));
@@ -184,12 +184,20 @@ function refreshContinuationActions(){
   }
 }
 
-async function continueFromSelectedResult(nextMode,branchParentId){
-  const selected=studioPendingResult||studioSelectedResult;
+function syncResidueAction(card, url){
+  const button=deps.$('studioRemoveResidue');
+  if(!button)return;
+  button.hidden=!card.hasAttribute('data-removal-result');
+  button.onclick=()=>continueFromSelectedResult('enhance',undefined,{url,directory:currentRunDirectory});
+}
+
+async function continueFromSelectedResult(nextMode,branchParentId,residue){
+  const selected=residue?.url||studioPendingResult||studioSelectedResult;
   if(!selected)return deps.setMessage('Hãy chọn một phương án trước khi chỉnh sửa tiếp.','error');
   if(!['inpaint','tryon','outpaint','enhance','makeup','character'].includes(nextMode))return;
   if(deps.activeJobId&&!['completed','failed','cancelled','restart-required'].includes(deps.activityState?.status))return deps.setMessage('Hãy đợi tác vụ đang chạy hoàn tất trước khi chỉnh sửa tiếp.','error');
   const buttons=['studioContinueInpaint','studioContinueTryon','studioContinueOutpaint','studioContinueEnhance','studioContinueCharacter'].map(id=>deps.$(id)).filter(Boolean);
+  if(residue)buttons.push(deps.$('studioRemoveResidue'));
   let historyWarning='';
   buttons.forEach(button=>button.disabled=true);
   try{
@@ -202,7 +210,7 @@ async function continueFromSelectedResult(nextMode,branchParentId){
     const selectedCard=[...deps.$('resultsGrid').querySelectorAll('.result-card')].find(card=>card.querySelector('img')?.getAttribute('src')===selected);
     const branchSource=branchParentId||selectedCard?.querySelector('[data-seed]')?.dataset.sampleId||deps.current?.id;
     await deps.uploadSourceImage(new File([blob],name,{type:blob.type}));
-    if(window.StudioGuidance&&branchSource)await window.StudioGuidance.recordBranch({sourceId:branchSource,childId:deps.current.id,result:url,task:selectedCard?.querySelector('[data-seed]')?.dataset.task||nextMode}).catch(error=>{historyWarning=` Chưa lưu được lịch sử: ${error.message}`;});
+    if(window.StudioGuidance&&branchSource)await window.StudioGuidance.recordBranch({sourceId:branchSource,childId:deps.current.id,result:url,task:residue?'inpaint':selectedCard?.querySelector('[data-seed]')?.dataset.task||nextMode}).catch(error=>{historyWarning=` Chưa lưu được lịch sử: ${error.message}`;});
     if(deps.activityState?.jobId)deps.dismissedProgressJobs.add(deps.activityState.jobId);
     for(const id of ['activityCenter','editorLiveProgress','chromaLiveProgress','editorPromptTrace','chromaPromptTrace']){
       const panel=deps.$(id);if(panel)panel.hidden=true;
@@ -212,9 +220,10 @@ async function continueFromSelectedResult(nextMode,branchParentId){
     window.AtelierStore?.set({selectedResult:''});
     if(deps.activeJobId)deps.setActiveJob(null);
     deps.setStudioMode(nextMode);deps.setTool('add');
-    deps.setMessage(`Đã dùng phương án đã chọn làm ảnh nguồn mới. ${nextMode==='character'?'Nhận diện nhân vật rồi chọn tư thế hoặc biểu cảm.':nextMode==='makeup'?'Nhận diện khuôn mặt và chọn phong cách trang điểm.':nextMode==='enhance'?'Chọn cách cải thiện và xem thử một vùng.':nextMode==='outpaint'?'Chọn khung mở rộng mới.':nextMode==='inpaint'?'Chọn vùng cần xóa.':'Chọn trang phục và vùng cần thay.'}${historyWarning}`,historyWarning?'error':'success');
+    if(residue)window.ImageEnhancement.openResidue(deps.outputUrl(residue.directory+'/removal_mask.png'));
+    deps.setMessage(`Đã dùng phương án đã chọn làm ảnh nguồn mới. ${residue?'Tô sát vệt sót, rồi xem thử ở 100%.':nextMode==='character'?'Nhận diện nhân vật rồi chọn tư thế hoặc biểu cảm.':nextMode==='makeup'?'Nhận diện khuôn mặt và chọn phong cách trang điểm.':nextMode==='enhance'?'Chọn cách cải thiện và xem thử một vùng.':nextMode==='outpaint'?'Chọn khung mở rộng mới.':nextMode==='inpaint'?'Chọn vùng cần xóa.':'Chọn trang phục và vùng cần thay.'}${historyWarning}`,historyWarning?'error':'success');
   }catch(error){deps.setMessage(error.message,'error');}
-  finally{refreshContinuationActions();}
+  finally{if(residue)deps.$('studioRemoveResidue').disabled=false;refreshContinuationActions();}
 }
 
 function showCompare(before, after) {

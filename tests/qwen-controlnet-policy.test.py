@@ -23,7 +23,9 @@ ast.parse(generate)
 ast.parse(inpaint_task)
 assert "QwenImageControlNetInpaintPipeline" in pipelines
 assert 'pipe._atelier_offload = "group"' in pipelines
-assert '"control_mask": region_mask' in inpaint_task
+assert "def qwen_inpaint_kwargs" in inpaint_task
+assert "control_image=region_image, control_mask=region_mask" in inpaint_task
+assert "supports_generative_structural_refine(architecture)" in inpaint_task
 assert "def qwen_depth_generate" in generate
 assert "controlnet_conditioning_scale" in generate
 print("OK: Qwen inpainting and depth pipelines share the Qwen base and enforce low-VRAM offload.")

@@ -139,9 +139,9 @@ async function restartWebServer(req, res) {
   if (body.confirm !== true) return deps.send(res, 400, JSON.stringify({ok:false,error:'Thiếu xác nhận khởi động lại.'}));
   if(deps.serviceManager.busy())return deps.send(res,409,JSON.stringify({ok:false,error:'Dịch vụ AI đang khởi động lại.'}));
   try{await deps.serviceManager.idle();}catch(e){return deps.send(res,409,JSON.stringify({ok:false,error:e.message}));}
-  if (webRestartPending || deps.listJobs().some(item => ['running','cancelling'].includes(item.status))) return deps.send(res, 409, JSON.stringify({ok:false,error:'Hãy đợi tác vụ đang chạy kết thúc.'}));
+  if (webRestartPending || deps.serviceManager.busy() || deps.listJobs().some(item => ['running','cancelling','queued'].includes(item.status))) return deps.send(res, 409, JSON.stringify({ok:false,error:'Hãy đợi tác vụ đang chạy kết thúc.'}));
   webRestartPending = true;
-  const helper = deps.spawn(process.execPath, [deps.path.join(__dirname, 'restart-web.js'), String(process.pid)], {cwd:deps.ROOT, detached:true, windowsHide:true, stdio:'ignore'});
+  const helper = deps.spawn(process.execPath, [deps.path.join(__dirname, '..', 'infrastructure', 'restart-web.js'), String(process.pid)], {cwd:deps.ROOT, detached:true, windowsHide:true, stdio:'ignore'});
   helper.once('error', () => { webRestartPending=false; deps.send(res,500,JSON.stringify({ok:false,error:'Không thể khởi động trình khởi động lại.'})); });
   helper.once('spawn', () => {
     helper.unref();

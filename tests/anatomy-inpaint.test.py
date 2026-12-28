@@ -5,10 +5,12 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from services.ai.tasks.anatomy_inpaint import PARTS, _part_mask, _protect_others, _settings
+from services.ai.tasks.anatomy_inpaint import PARTS, _infer_part, _part_mask, _protect_others, _settings
+from services.ai.tasks.inpaint import resolve_inpaint_prompts
 
 
 def pose(offset=0.0):
@@ -45,6 +47,33 @@ class AnatomyMaskTests(unittest.TestCase):
         protected = _protect_others((100, 100), people, 0)
         self.assertEqual(int(protected[50, 75]), 255)
         self.assertEqual(int(protected[50, 25]), 0)
+
+    def test_manual_stroke_selects_parent_arm_not_only_hand(self):
+        mask = Image.new("L", (1000, 1000))
+        ImageDraw.Draw(mask).line([(600, 300), (680, 480), (730, 660)], fill=255, width=90)
+        person_id, part, _ = _infer_part((1000, 1000), [{"keypoints": pose()}], mask, PARTS)
+        self.assertEqual((person_id, part), (0, "right_arm"))
+
+    def test_mask_inference_exposes_trace_metrics(self):
+        mask = Image.new("L", (1000, 1000)); ImageDraw.Draw(mask).line([(600, 300), (680, 480), (730, 660)], fill=255, width=90)
+        _, part, _, details = _infer_part((1000, 1000), [{"keypoints": pose()}], mask, PARTS, True)
+        self.assertEqual(part, "right_arm")
+        self.assertGreater(details["overlapPixels"], 0)
+        self.assertGreater(details["score"], 0)
+
+    def test_anatomy_prompt_bypasses_reconstruct_body_preset(self):
+        prompt = "Photorealistic local correction of the right arm. Preserve the original pose."
+        resolved = resolve_inpaint_prompts({"processingMode":"anatomy-inpaint", "fillMode":"anatomy_repair",
+                                            "prompt":prompt, "negativePrompt":"extra fingers"}, "qwen-image-controlnet-inpaint", {})
+        self.assertEqual(resolved["prompt"], prompt)
+        self.assertEqual(resolved["negativePrompt"], "extra fingers")
+        self.assertNotIn("cleared area", resolved["prompt"].lower())
+        self.assertNotIn("unclothed", resolved["prompt"].lower())
+
+    def test_manual_mask_must_overlap_supported_anatomy(self):
+        mask = Image.new("L", (1000, 1000)); ImageDraw.Draw(mask).ellipse((0, 0, 20, 20), fill=255)
+        with self.assertRaisesRegex(ValueError, "không giao"):
+            _infer_part((1000, 1000), [{"keypoints": pose()}], mask, PARTS)
 
     def test_rejects_unknown_part_and_mode(self):
         with self.assertRaisesRegex(ValueError, "Bộ phận"):

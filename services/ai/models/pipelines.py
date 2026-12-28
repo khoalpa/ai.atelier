@@ -9,7 +9,7 @@ import numpy as np
 import os
 import torch
 from services.ai.models import state as model_state
-from services.ai.runtime.configuration import ADETAILER_ROOT, BIREFNET_ROOT, CATVTON_BASE, CATVTON_MODEL, CATVTON_ROOT, CATVTON_VAE, CHROMA_ROOT, CONTROLNET_DEPTH_SDXL_ROOT, CONTROLNET_UNION_SDXL_ROOT, DENSEPOSE_SCRIPT, FLORENCE_ROOT, GROUNDING_DINO_ROOT, IDMVTON_MODEL, IDMVTON_ROOT, INPAINT_ARCHITECTURE, INPAINT_MODEL, IP_ADAPTER_SDXL_ROOT, LORA_REGISTRY, LORA_ROOT, MODELS, MODEL_TABLE, MODEL_VARIANT, POSE_MODEL, ROOT, SDXL_BASE, YOLO_WORLD_ROOT, device
+from services.ai.runtime.configuration import ADETAILER_ROOT, BIREFNET_ROOT, CATVTON_BASE, CATVTON_MODEL, CATVTON_ROOT, CATVTON_VAE, CHROMA_ROOT, CONTROLNET_DEPTH_SDXL_ROOT, CONTROLNET_UNION_SDXL_ROOT, DENSEPOSE_SCRIPT, FLORENCE_ROOT, GROUNDING_DINO_ROOT, IDMVTON_MODEL, IDMVTON_ROOT, INPAINT_ARCHITECTURE, INPAINT_MODEL, IP_ADAPTER_SDXL_ROOT, LOCAL_CONFIG, LORA_REGISTRY, LORA_ROOT, MODELS, MODEL_TABLE, MODEL_VARIANT, POSE_MODEL, ROOT, SDXL_BASE, YOLO_WORLD_ROOT, device
 
 
 def chroma_required_files() -> list[Path]:
@@ -679,7 +679,10 @@ def _first_file(root: Path, name: str) -> Path:
 
 
 def runtime_model_status() -> dict:
-    adapter_file = next(iter(IP_ADAPTER_SDXL_ROOT.rglob("ip-adapter_sdxl.bin")), None) if IP_ADAPTER_SDXL_ROOT.exists() else None
+    standard_adapter = next(iter(IP_ADAPTER_SDXL_ROOT.rglob("ip-adapter_sdxl.bin")), None) if IP_ADAPTER_SDXL_ROOT.exists() else None
+    plus_adapter = next(iter(IP_ADAPTER_SDXL_ROOT.rglob("ip-adapter-plus_sdxl_vit-h.safetensors")), None) if IP_ADAPTER_SDXL_ROOT.exists() else None
+    selected_adapter = str(LOCAL_CONFIG.get("featureModels", {}).get("reference-conditioning") or "ip-adapter-sdxl")
+    adapter_file = plus_adapter if selected_adapter == "ip-adapter-plus-sdxl-vit-h" else standard_adapter
     control_file = CONTROLNET_DEPTH_SDXL_ROOT / "diffusion_pytorch_model.safetensors"
     union_file = CONTROLNET_UNION_SDXL_ROOT / "diffusion_pytorch_model.safetensors"
     sdxl_files = (
@@ -699,7 +702,7 @@ def runtime_model_status() -> dict:
             "grounding-dino-base": {"ready": (GROUNDING_DINO_ROOT / "config.json").is_file(), "loaded": model_state.grounding_dino_model is not None, "capability": "text-to-box with SAM mask refinement"},
             "florence-2-large": {"ready": (FLORENCE_ROOT / "config.json").is_file(), "loaded": model_state.florence_model is not None, "capability": "vision grounding with SAM mask refinement"},
             "birefnet": {"ready": (BIREFNET_ROOT / "model.safetensors").is_file(), "loaded": model_state.birefnet_model is not None, "capability": "garment and foreground extraction"},
-            "ip-adapter-sdxl": {"ready": bool(adapter_file and sdxl_ready), "filesReady": bool(adapter_file), "baseReady": sdxl_ready, "loaded": model_state.sdxl_control_pipe is not None, "missing": [str(item) for item in sdxl_files if not item.is_file()]},
+            "ip-adapter-sdxl": {"ready": bool(adapter_file and sdxl_ready), "filesReady": bool(adapter_file), "baseReady": sdxl_ready, "variant": selected_adapter, "loaded": model_state.sdxl_control_pipe is not None, "missing": [str(item) for item in sdxl_files if not item.is_file()]},
             "controlnet-depth-sdxl-small": {"ready": control_file.is_file() and sdxl_ready, "filesReady": control_file.is_file(), "baseReady": sdxl_ready, "loaded": model_state.sdxl_control_pipe is not None, "missing": [str(item) for item in sdxl_files if not item.is_file()]},
             "controlnet-union-sdxl-1.0": {"ready": union_file.is_file() and sdxl_ready, "filesReady": union_file.is_file(), "baseReady": sdxl_ready, "loaded": model_state.sdxl_control_pipe is not None and model_state.sdxl_control_mode == "union-depth", "missing": [str(item) for item in sdxl_files if not item.is_file()]},
         },
@@ -749,12 +752,28 @@ def _load_sdxl_control_pipe():
     control_root=CONTROLNET_UNION_SDXL_ROOT if union_ready else CONTROLNET_DEPTH_SDXL_ROOT
     control_variant = "fp16" if device == "cuda" and (control_root / "diffusion_pytorch_model.fp16.safetensors").is_file() else None
     controlnet = controlnet_class.from_pretrained(str(control_root), torch_dtype=dtype, local_files_only=True, variant=control_variant)
-    pipe = pipeline_class.from_pretrained(
-        str(SDXL_BASE), controlnet=controlnet, torch_dtype=dtype,
-        local_files_only=True, variant="fp16"
-    )
-    snapshot = next(IP_ADAPTER_SDXL_ROOT.glob("snapshots/*"))
-    pipe.load_ip_adapter(str(snapshot), subfolder="sdxl_models", weight_name="ip-adapter_sdxl.bin", local_files_only=True)
+    selected_adapter = str(LOCAL_CONFIG.get("featureModels", {}).get("reference-conditioning") or "ip-adapter-sdxl")
+    is_plus = selected_adapter == "ip-adapter-plus-sdxl-vit-h"
+    pipeline_options = dict(controlnet=controlnet, torch_dtype=dtype, local_files_only=True, variant="fp16")
+    if is_plus:
+        from transformers import CLIPVisionModelWithProjection
+        pipeline_options["image_encoder"] = CLIPVisionModelWithProjection.from_pretrained(
+            str(IP_ADAPTER_SDXL_ROOT / "models" / "image_encoder"), torch_dtype=dtype, local_files_only=True
+        )
+    pipe = pipeline_class.from_pretrained(str(SDXL_BASE), **pipeline_options)
+    snapshots = list(IP_ADAPTER_SDXL_ROOT.glob("snapshots/*"))
+    adapter_root = snapshots[0] if snapshots else IP_ADAPTER_SDXL_ROOT
+    weight_name = "ip-adapter-plus_sdxl_vit-h.safetensors" if is_plus else "ip-adapter_sdxl.bin"
+    adapter_options = dict(subfolder="sdxl_models", weight_name=weight_name, local_files_only=True)
+    if is_plus:
+        adapter_options["image_encoder_folder"] = None
+    pipe.load_ip_adapter(str(adapter_root), **adapter_options)
+    if is_plus:
+        pipe.set_ip_adapter_scale(0.65)
+    else:
+        # InstantStyle: apply the reference only in SDXL's style block. This
+        # preserves palette and texture without copying the reference subject.
+        pipe.set_ip_adapter_scale({"up": {"block_0": [0.0, 1.0, 0.0]}})
     if device == "cuda": pipe.enable_model_cpu_offload()
     else: pipe.to("cpu")
     model_state.sdxl_control_pipe = pipe

@@ -130,7 +130,7 @@ async function runInpaint() {
     deps.currentRunDirectory = result.directory;
     const sourceCard = `<article class="result-card"><img src="${deps.current.url}" alt="Ảnh gốc"><p>Ảnh gốc</p></article>`;
     deps.$('resultsGrid').innerHTML = sourceCard + result.results.map((item) => `
-      <article class="result-card">
+      <article class="result-card" data-removal-result>
         <img src="${item.image}" alt="Kết quả seed ${item.seed}">
         <p>Seed ${item.seed} · ${result.width} × ${result.height} · ${result.device}<br>Thay đổi ngoài mask: ${(item.outsideMaskMAE * 100).toFixed(3)}% · ${item.removalCheck?.statusLabel||'Chưa kiểm tra phần còn sót'}</p>
         <button data-seed="${item.seed}">Chọn làm kết quả chính</button>

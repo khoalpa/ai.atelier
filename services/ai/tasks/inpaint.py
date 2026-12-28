@@ -30,6 +30,23 @@ INPAINT_TARGETS = {
 }
 
 
+def qwen_inpaint_kwargs(*, prompt, negative_prompt, control_image, control_mask, height, width,
+                        steps, guidance, control_scale, generator, callback):
+    """Keep the Qwen ControlNet call contract isolated from Diffusers inpaint APIs."""
+    return {
+        "prompt": prompt, "negative_prompt": negative_prompt,
+        "control_image": control_image, "control_mask": control_mask,
+        "height": height, "width": width, "num_inference_steps": steps,
+        "true_cfg_scale": guidance, "controlnet_conditioning_scale": max(0.0, min(1.5, control_scale)),
+        "generator": generator, "callback_on_step_end": callback,
+        "callback_on_step_end_tensor_inputs": ["latents"],
+    }
+
+
+def supports_generative_structural_refine(architecture: str) -> bool:
+    return architecture != "qwen-image-controlnet-inpaint"
+
+
 def resolved_inpaint_profile(entry: dict | None, architecture: str) -> dict:
     profiles = read_catalog()["runtimePresets"]["inpaintProfiles"]
     profile = dict(profiles.get(architecture, profiles["sdxl"]))
@@ -92,6 +109,17 @@ def build_inpaint_instruction(removal_target: str, fill_mode: str, architecture:
 
 
 def resolve_inpaint_prompts(body: dict, architecture: str = "", profile: dict | None = None) -> dict:
+    if body.get("processingMode") == "anatomy-inpaint" or body.get("fillMode") == "anatomy_repair":
+        prompt = str(body.get("prompt") or "").strip()
+        negative = str(body.get("negativePrompt") or "").strip()
+        if not prompt:
+            raise ValueError("Prompt sửa giải phẫu đang trống")
+        confirmed = body.get("confirmedPrompts")
+        if confirmed is not None:
+            if not isinstance(confirmed, dict) or not isinstance(confirmed.get("prompt"), str) or not confirmed["prompt"].strip() or not isinstance(confirmed.get("negativePrompt"), str):
+                raise ValueError("Prompt xác nhận không hợp lệ")
+            prompt, negative = confirmed["prompt"].strip(), confirmed["negativePrompt"].strip()
+        return {"prompt": prompt, "negativePrompt": negative, "generatedNegativePrompt": negative}
     if body.get("processingMode") == "outfit-description":
         description = str(body.get("prompt") or "").strip()
         if not description:
@@ -363,20 +391,10 @@ def inpaint(body: dict) -> dict:
                 "callback_on_step_end": on_step_end, "callback_on_step_end_tensor_inputs": ["latents"],
             }
             if architecture == "qwen-image-controlnet-inpaint":
-                call_kwargs = {
-                    "prompt": attempt_prompt,
-                    "negative_prompt": attempt_negative,
-                    "control_image": region_image,
-                    "control_mask": region_mask,
-                    "height": region_image.height,
-                    "width": region_image.width,
-                    "num_inference_steps": steps,
-                    "true_cfg_scale": guidance,
-                    "controlnet_conditioning_scale": max(0.0, min(1.5, float(body.get("controlScale", 1.0)))),
-                    "generator": generator,
-                    "callback_on_step_end": on_step_end,
-                    "callback_on_step_end_tensor_inputs": ["latents"],
-                }
+                call_kwargs = qwen_inpaint_kwargs(prompt=attempt_prompt, negative_prompt=attempt_negative,
+                    control_image=region_image, control_mask=region_mask, height=region_image.height,
+                    width=region_image.width, steps=steps, guidance=guidance,
+                    control_scale=float(body.get("controlScale", 1.0)), generator=generator, callback=on_step_end)
             elif not bool(profile.get("supportsNegativePrompt", architecture != "flux")):
                 call_kwargs["prompt_2"] = attempt_prompt
                 if architecture == "flux" and fill_mode in ("base_layer", "reconstruct_body", "background"):
@@ -421,7 +439,7 @@ def inpaint(body: dict) -> dict:
             else:
                 structural_mask = Image.new("L", source.size)
                 structural_metrics = {"detected": False, "applied": False, "reason": "disabled", "artifactPixels": 0}
-        elif structural_enabled:
+        elif structural_enabled and supports_generative_structural_refine(architecture):
             update_job(job_id, stage="inpaint-structural-refine", postprocessPhase="structural-refine", _event={"type":"postprocess.structure.started", "message":f"Đang tinh chỉnh cấu trúc phương án {index + 1}"})
             composited, structural_mask, structural_metrics = generative_core_structural_refine(
                 composited, composite_mask, run_seed, int(body.get("structuralSteps", 14)), edge_feather
@@ -429,7 +447,7 @@ def inpaint(body: dict) -> dict:
         else:
             update_job(job_id, stage="inpaint-structural-analysis", postprocessPhase="structural-analysis", _event={"type":"postprocess.structure.started", "message":f"Đang kiểm tra lỗi cấu trúc phương án {index + 1}"})
             structural_mask, structural_metrics = detect_core_structural_artifacts(composited, composite_mask, edge_feather)
-            structural_metrics.update({"applied": False, "reason": "disabled"})
+            structural_metrics.update({"applied": False, "reason": "unsupported-generative-refine-for-qwen" if structural_enabled and architecture == "qwen-image-controlnet-inpaint" else "disabled"})
         source_array = np.asarray(source, dtype=np.int16)
         result_array = np.asarray(composited, dtype=np.int16)
         outside = np.asarray(composite_mask, dtype=np.uint8) == 0
@@ -471,6 +489,7 @@ def inpaint(body: dict) -> dict:
         "createdAt": datetime.now(timezone.utc).isoformat(),
         "source": str(body.get("sampleId")), "prompt": prompt,
         "processingMode": body.get("processingMode", "inpaint"),
+        "anatomyTrace": body.get("anatomyTrace") if task_type == "anatomy-inpaint" else None,
         "removalTarget": removal_target, "fillMode": fill_mode, "forbiddenReplacement": forbidden_replacement,
         "negativePrompt": negative, "negativePromptApplied": bool(profile.get("supportsNegativePrompt", architecture != "flux")), "negativePromptStrategy": "direct" if bool(profile.get("supportsNegativePrompt", architecture != "flux")) else "merged-into-positive" if "Avoid these failure modes:" in prompt else "unused", "seed": seed, "count": count,
         "steps": steps, "requestedSteps": step_policy["requestedSteps"], "effectiveSteps": step_policy["effectiveSteps"],

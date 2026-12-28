@@ -3,7 +3,6 @@
         <div class="canvas-image-actions"><span id="imageInfo">—</span><button id="saveFullSizeImageButton" type="button" title="Tải tệp ảnh gốc, giữ nguyên số pixel và chất lượng" disabled>Lưu ảnh kích thước gốc</button><button id="deselectImageButton" disabled>Bỏ chọn ảnh</button></div>
         <span>Đỏ: vùng sẽ chỉnh · Ngoài vùng: được bảo vệ</span>
       </div>
-      <div id="canvasWrap" class="canvas-wrap">
         <div class="editor-zoom-controls" role="group" aria-label="Thu phóng khi sửa mask">
           <button id="editorZoomOut" type="button" aria-label="Thu nhỏ ảnh">−</button>
           <output id="editorZoomValue" aria-live="polite" title="Tỷ lệ so với chế độ vừa khung">100%</output>
@@ -12,6 +11,7 @@
           <button id="editorPanToggle" type="button" aria-pressed="false">Di chuyển ảnh</button>
           <small>Cuộn để zoom · Alt + kéo để di chuyển</small>
         </div>
+      <div id="canvasWrap" class="canvas-wrap">
         <section id="outpaintStage" class="outpaint-stage" hidden>
           <p>Vùng ô caro sẽ được AI tạo thêm. Kéo ảnh để đặt bố cục, hoặc nhập vị trí ở bảng thiết lập.</p>
           <canvas id="outpaintPreview" aria-label="Xem trước khung ảnh mở rộng; dùng các ô vị trí để điều chỉnh bằng bàn phím"></canvas>
@@ -39,6 +39,7 @@
             </div>
             <div class="studio-focus-actions">
               <button id="studioChooseResult" class="primary" type="button">Chọn làm kết quả cuối</button>
+              <button id="studioRemoveResidue" type="button" hidden>Xóa vệt sót</button>
               <span id="studioOutpaintContextActions"></span>
               <span id="studioCharacterContextActions" class="character-result-actions" hidden></span>
             </div>

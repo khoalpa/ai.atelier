@@ -4,7 +4,7 @@ test('real modular API starts against an isolated SQLite workspace and executes 
  const source=path.resolve(__dirname,'..'),root=fs.mkdtempSync(path.join(os.tmpdir(),'atelier-api-'));let app;const saved={...process.env};let submissions=0;
  const ai=http.createServer((req,res)=>{let body='';req.on('data',chunk=>body+=chunk);req.on('end',()=>{res.setHeader('Content-Type','application/json');if(req.url==='/enhance'){submissions++;res.end(JSON.stringify({ok:true,results:[{file:'checked.png'}]}));}else res.end(JSON.stringify({ok:true,status:'unknown'}));});});
  try{
-  for(const dir of ['app','apps/local-api','packages'])fs.cpSync(path.join(source,dir),path.join(root,dir),{recursive:true,filter:file=>fs.statSync(file).isDirectory()||/\.(js|json)$/.test(file)});
+  for(const dir of ['app','apps/local-api','packages','scripts/seed-models.js','scripts/default-models'])fs.cpSync(path.join(source,dir),path.join(root,dir),{recursive:true,filter:file=>fs.statSync(file).isDirectory()||/\.(js|json)$/.test(file)});
   fs.copyFileSync(path.join(source,'version.json'),path.join(root,'version.json'));
   require(path.join(root,'packages/storage/metadata')).migrate(path.join(root,'workspace'));
   await new Promise(resolve=>ai.listen(0,'127.0.0.1',resolve));

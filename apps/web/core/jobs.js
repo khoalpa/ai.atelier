@@ -11,6 +11,7 @@ function setActiveJob(jobId) {
     activityState={jobId,taskType:deps.studioMode==='chroma'?'text-to-image':deps.studioMode==='body'?'character':deps.studioMode,status:'running',stage:'preparing',startedAt:new Date().toISOString(),events:[],results:[]};
     renderActivity(activityState);
   } else localStorage.removeItem('activeJobId');
+  window.ServiceManagerUI?.syncRestart();
   deps.$('cancelJobButton').disabled = !jobId;
   deps.$('resumeJobButton').disabled = !jobId;
   deps.$('jobProgress').hidden = !jobId;
@@ -18,7 +19,7 @@ function setActiveJob(jobId) {
   if(jobEventSource){jobEventSource.close();jobEventSource=null;}
   if (jobId) connectJobStream(jobId);
   if(activityClockTimer)clearInterval(activityClockTimer);
-  if(jobId)activityClockTimer=setInterval(()=>activityState&&renderActivity(activityState),1000);
+  if(jobId)activityClockTimer=setInterval(refreshActivityClock,1000);
 }
 
 function connectJobStream(jobId){
@@ -50,6 +51,27 @@ function generationProgressInfo(state){
   return {done,progress,measured,elapsed,eta,percent:Math.round(progress*100)};
 }
 
+function activityTiming(state,done){
+  const finalizing=['inpaint-blending','inpaint-texture-recovery','inpaint-structural-refine','inpaint-structural-analysis','inpaint-saving','inpaint-variant-complete'].includes(state.stage);
+  const lastUpdate=Date.parse(state.updatedAt||state.startedAt||new Date()),staleSeconds=Math.max(0,(Date.now()-lastUpdate)/1000),stalled=!done&&(state.stalled===true||staleSeconds>=300);
+  return {finalizing,stalled};
+}
+
+function liveEta(state,info){
+  const {stalled,finalizing}=activityTiming(state,info.done);
+  return info.done?'Đã kết thúc':stalled?'Có thể đã treo':finalizing?'Sắp xong':'Còn lại (ước tính) '+formatDuration(info.eta);
+}
+
+function refreshActivityClock(){
+  const state=activityState;if(!state)return;
+  const info=generationProgressInfo(state),done=info.done,{finalizing,stalled}=activityTiming(state,done);
+  deps.$('activityElapsed').textContent=formatDuration(info.elapsed);deps.$('activityEta').textContent=done?'00:00':stalled?'Có thể đã treo':finalizing?'Sắp xong':formatDuration(info.eta);
+  const target=state.taskType==='text-to-image'?deps.$('chromaLiveProgress'):deps.$('editorLiveProgress');
+  const live=target?.querySelector('[data-live-status]');if(!live)return;
+  live.querySelector('[data-live-elapsed]')?.replaceChildren(`Đã chạy ${formatDuration(info.elapsed)}`);
+  live.querySelector('[data-live-eta]')?.replaceChildren(liveEta(state,info));
+}
+
 function closeGenerationProgress(){
   if(!activityState)return;
   dismissedProgressJobs.add(activityState.jobId);
@@ -74,6 +96,12 @@ function updateProgressVisibility(){
   deps.$('activityCenter').hidden=dismissed||Boolean(visible);
 }
 
+function resultImageUrl(item) {
+  const url = deps.outputUrl(item.file);
+  if (item.updatedAt == null) return url;
+  return url + (url.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(item.updatedAt);
+}
+
 function renderGenerationLive(state,progress,elapsed,eta,done){
   const target=state.taskType==='text-to-image'?deps.$('chromaLiveProgress'):['inpaint','anatomy-inpaint','tryon','outpaint','enhance','makeup','character'].includes(state.taskType)?deps.$('editorLiveProgress'):null;
   if(!target)return;
@@ -87,6 +115,7 @@ function renderGenerationLive(state,progress,elapsed,eta,done){
   if(!liveContent){liveContent=document.createElement('div');liveContent.dataset.liveStatus='';liveContent.className='generation-live-status';target.prepend(liveContent);}
   const preview=state.preview?.file||state.preview?.url||(state.results||[]).at(-1)?.file;
   const previewUrl=preview?deps.outputUrl(preview):'';
+  const previewVersion=state.preview?.updatedAt??((state.preview?.file||state.preview?.url)?preview:state.results?.at(-1)?.updatedAt??preview)??'';
   const stage=state.taskType==='outpaint'&&state.stage==='inpaint-generating'?'Đang mở rộng ảnh':STAGE_LABELS[state.stage]||state.stage||'Đang chuẩn bị';
   const title=done?(state.status==='completed'?'Đã hoàn tất':state.status==='failed'?'Tạo ảnh gặp lỗi':'Đã hủy'):stage;
   const steps=state.totalSteps?`Bước ${state.currentStep||0}/${state.totalSteps}`:'Đang chờ số bước';
@@ -94,7 +123,9 @@ function renderGenerationLive(state,progress,elapsed,eta,done){
   const events=(state.events||[]).slice(-20).map(event=>`<li>${escapeHtml(event.message)}</li>`).join('');
   const phases=['Chuẩn bị','Nạp model','Tạo ảnh','Hoàn thiện và lưu','Hoàn tất'];
   const phase=state.status==='completed'?4:/saving|decoding|blending|refine|analysis|variant-complete|seam-repair|texture-recovery|layout-ready/.test(state.stage||'')?3:/generating|^result$|^preview$/.test(state.stage||'')?2:/model|loading/.test(state.stage||'')?1:0;
-  liveContent.innerHTML=`<div class="generation-live-preview">${previewUrl?`<img src="${escapeHtml(previewUrl)}?v=${encodeURIComponent(state.preview?.updatedAt||state.updatedAt||'')}" alt="Ảnh xem trước"><span>Ảnh xem trước</span>`:`<div class="activity-empty">${escapeHtml(stage)}</div>`}</div><div class="generation-live-copy"><div class="generation-live-head"><strong>${escapeHtml(title)}</strong><small>${info.measured?info.percent+'%':'Đang xử lý'}</small></div><small>${[variants,steps,state.model,state.seed!==undefined?'Seed '+state.seed:'',state.width&&state.height?state.width+' × '+state.height:''].filter(Boolean).map(escapeHtml).join(' · ')}</small><div class="generation-live-bar ${!info.measured&&!done?'indeterminate':''}" role="progressbar" aria-label="Tiến trình tạo ảnh" aria-valuemin="0" aria-valuemax="100" ${info.measured?`aria-valuenow="${info.percent}"`:''}><span style="width:${info.measured?info.percent:35}%"></span></div><div class="generation-live-stats"><span>Đã chạy ${formatDuration(info.elapsed)}</span><span>${done?'Đã kết thúc':'Còn lại (ước tính) '+formatDuration(info.eta)}</span></div>${state.error?`<p class="generation-error">${escapeHtml(state.error)}</p>`:''}<details class="generation-details" ${detailsOpen?'open':''}><summary>Chi tiết</summary><ol class="generation-phases">${phases.map((label,index)=>`<li class="${index<phase?'complete':index===phase?'current':''}">${label}</li>`).join('')}</ol><small>${state.device==='cuda'?'VRAM '+Number(state.currentVramMb||state.peakVramMb||0).toFixed(0)+' MB':'Thiết bị: '+(state.device||'Đang xác định')}</small><ul>${events||'<li>Đang chờ sự kiện xử lý.</li>'}</ul></details><div class="generation-live-actions">${done?`<button type="button" data-inline-result ${!(state.results||[]).length?'disabled':''}>Xem kết quả</button><button type="button" data-inline-close>Đóng</button>`:'<button type="button" class="danger" data-inline-cancel>Hủy an toàn</button>'}</div></div>`;
+  const renderSignature=JSON.stringify([state.jobId,state.status,state.stage,info.percent,info.measured,previewUrl,previewVersion,state.currentStep,state.totalSteps,state.currentVariant,state.totalVariants,state.model,state.seed,state.width,state.height,state.device,state.currentVramMb,state.peakVramMb,state.error,state.cancelRequested,state.events,(state.results||[]).length]);
+  if(liveContent.dataset.renderSignature===renderSignature){refreshActivityClock();return;}liveContent.dataset.renderSignature=renderSignature;
+  liveContent.innerHTML=`<div class="generation-live-preview">${previewUrl?`<img src="${escapeHtml(previewUrl)}?v=${encodeURIComponent(previewVersion)}" alt="Ảnh xem trước"><span>Ảnh xem trước</span>`:`<div class="activity-empty">${escapeHtml(stage)}</div>`}</div><div class="generation-live-copy"><div class="generation-live-head"><strong>${escapeHtml(title)}</strong><small>${info.measured?info.percent+'%':'Đang xử lý'}</small></div><small>${[variants,steps,state.model,state.seed!==undefined?'Seed '+state.seed:'',state.width&&state.height?state.width+' × '+state.height:''].filter(Boolean).map(escapeHtml).join(' · ')}</small><div class="generation-live-bar ${!info.measured&&!done?'indeterminate':''}" role="progressbar" aria-label="Tiến trình tạo ảnh" aria-valuemin="0" aria-valuemax="100" ${info.measured?`aria-valuenow="${info.percent}"`:''}><span style="width:${info.measured?info.percent:35}%"></span></div><div class="generation-live-stats"><span data-live-elapsed>Đã chạy ${formatDuration(info.elapsed)}</span><span data-live-eta>${liveEta(state,info)}</span></div>${state.error?`<p class="generation-error">${escapeHtml(state.error)}</p>`:''}<details class="generation-details" ${detailsOpen?'open':''}><summary>Chi tiết</summary><ol class="generation-phases">${phases.map((label,index)=>`<li class="${index<phase?'complete':index===phase?'current':''}">${label}</li>`).join('')}</ol><small>${state.device==='cuda'?'VRAM '+Number(state.currentVramMb||state.peakVramMb||0).toFixed(0)+' MB':'Thiết bị: '+(state.device||'Đang xác định')}</small><ul>${events||'<li>Đang chờ sự kiện xử lý.</li>'}</ul></details><div class="generation-live-actions">${done?`<button type="button" data-inline-result ${!(state.results||[]).length?'disabled':''}>Xem kết quả</button><button type="button" data-inline-close>Đóng</button>`:'<button type="button" class="danger" data-inline-cancel>Hủy an toàn</button>'}</div></div>`;
   const guidance=window.StudioGuidance?.stageHint(state);if(guidance){const paragraph=document.createElement('p');paragraph.className='generation-stage-hint';paragraph.textContent=guidance;target.querySelector('.generation-live-copy')?.append(paragraph);}
   const collapseButton=document.createElement('button');collapseButton.type='button';collapseButton.className='generation-live-toggle';
   const syncCollapse=()=>{const collapsed=target.classList.contains('is-collapsed');collapseButton.textContent=collapsed?'Mở tiến trình':'Thu gọn';collapseButton.setAttribute('aria-expanded',String(!collapsed));collapseButton.setAttribute('aria-label',collapsed?'Mở chi tiết tiến trình':'Thu gọn tiến trình');};
@@ -108,15 +139,14 @@ function renderGenerationLive(state,progress,elapsed,eta,done){
 function renderActivity(state){
   window.MakeupCompare?.update(state);
   window.StudioGuidance?.observeJob(state);
-  activityState=state;const center=deps.$('activityCenter');
+  activityState=state;window.ServiceManagerUI?.syncRestart();const center=deps.$('activityCenter');
   const progress=activityProgress(state),percent=Math.round(progress*100),done=['completed','cancelled','failed'].includes(state.status),usesInlineProgress=['inpaint','tryon','outpaint','enhance','makeup','character','text-to-image'].includes(state.taskType);
   center.hidden=usesInlineProgress&&!done;
   if(done&&usesInlineProgress)center.hidden=true;
   center.classList.toggle('done',done);deps.$('activityProgressBar').style.width=`${percent}%`;deps.$('activityPercent').textContent=`${percent}%`;
   const progressInfo=generationProgressInfo(state),elapsed=progressInfo.elapsed,eta=progressInfo.eta;
   deps.$('activityPercent').textContent=progressInfo.measured?`${percent}%`:'Đang xử lý';
-  const finalizing=['inpaint-blending','inpaint-texture-recovery','inpaint-structural-refine','inpaint-structural-analysis','inpaint-saving','inpaint-variant-complete'].includes(state.stage);
-  const lastUpdate=Date.parse(state.updatedAt||state.startedAt||new Date()),staleSeconds=Math.max(0,(Date.now()-lastUpdate)/1000),stalled=!done&&(state.stalled===true||staleSeconds>=300);
+  const {finalizing,stalled}=activityTiming(state,done);
   deps.$('activityElapsed').textContent=formatDuration(elapsed);deps.$('activityEta').textContent=done?'00:00':stalled?'Có thể đã treo':finalizing?'Sắp xong':formatDuration(eta);
   const gpuTotal=Number(state.gpuMemoryMb||0),gpuUsed=Math.min(Number(state.currentVramMb||state.peakVramMb||0),gpuTotal||Infinity);
   deps.$('activityGpu').textContent=state.device==='cuda'?`${gpuUsed.toFixed(0)} / ${gpuTotal.toFixed(0)} MB`:'CPU';
@@ -126,10 +156,10 @@ function renderActivity(state){
 deps.$('activitySubtitle').textContent=[imagePart,variantPart,seedPart,stepPart,done?`${(state.results||[]).length} kết quả`:`${progressInfo.measured?percent+'%':'Đang xử lý'} · ${state.sampleId||''}`].filter(Boolean).join(' · ');
   deps.$('activityCancel').disabled=!activeJobId||done;deps.$('activityClose').hidden=!done;deps.$('activityResultCount').textContent=String((state.results||[]).length);
     const stages=state.taskType==='character'?['character-validating','character-loading','character-processing','character-checking','character-saving','done']:state.taskType==='makeup'?['makeup-detecting','makeup-processing','makeup-saving','done']:state.taskType==='enhance'?['enhance-validating','enhance-model-loading','enhance-processing','enhance-checking','done']:state.taskType==='outpaint'?OUTPAINT_STAGES.filter(stage=>(stage!=='outpaint-seam-repair'||state.seamRepair)&&(stage!=='inpaint-texture-recovery'||(state.detailPass&&!state.materialRefine))&&(stage!=='outpaint-material-refine'||state.materialRefine||state.sourceEnhance)):['inpaint','anatomy-inpaint'].includes(state.taskType)?INPAINT_STAGES:state.taskType==='text-to-image'?TEXT_TO_IMAGE_STAGES:PIPELINE_STAGES;let currentIndex=stages.indexOf(state.stage);if(state.stage==='inpaint-model-release')currentIndex=2;if(state.stage==='inpaint-variant-complete')currentIndex=10;currentIndex=Math.max(0,currentIndex);
-  deps.$('activityTimeline').innerHTML=stages.map((stage,index)=>`<div class="activity-stage ${stage===state.stage||(state.stage==='inpaint-model-release'&&stage==='inpaint-model-loading')||(state.stage==='inpaint-variant-complete'&&stage==='inpaint-blending')?'current':''} ${(state.status==='completed'||index<currentIndex)?'complete':''}"><span class="stage-dot"></span><span>${STAGE_LABELS[stage]}</span><span>${stage===state.stage&&!done?'Đang chạy':state.status==='completed'||index<currentIndex?'Hoàn tất':'Chờ'}</span></div>`).join('');
-  const results=state.results||[];deps.$('activityResults').innerHTML=results.length?results.slice(-12).reverse().map((item)=>`<article class="live-result"><img src="${escapeHtml(deps.outputUrl(item.file))}" alt="Kết quả ${escapeHtml(item.seed||'')}"><strong>${escapeHtml(item.sampleId?.split('/').pop()||`Seed ${item.seed}`)}</strong><small>${item.seed!==undefined?`Seed ${escapeHtml(item.seed)}`:''}${item.kind==='inpaint'?` · ngoài mask ${(Number(item.outsideMaskMAE||0)*100).toFixed(3)}%`:['text-to-image','outpaint','enhance','makeup','character'].includes(item.kind)?'':` · điểm ${Number(item.qualityScore||0).toFixed(1)}`}</small></article>`).join(''):'<div class="activity-empty">Kết quả sẽ xuất hiện tại đây ngay khi phương án đầu tiên hoàn tất.</div>';
-  const events=state.events||[];deps.$('activityLog').innerHTML=events.length?events.slice(-30).reverse().map((event)=>`<div><time>${new Date(event.timestamp).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</time><span>${escapeHtml(event.message)}</span></div>`).join(''):'<div class="activity-empty">Đang chờ sự kiện đầu tiên…</div>';
-  const preview=state.preview?.file||state.preview?.url||results.at(-1)?.file;deps.$('activityPreview').hidden=!preview;if(preview){deps.$('activityPreviewImage').src=`${deps.outputUrl(preview)}?v=${encodeURIComponent(state.preview?.updatedAt||state.updatedAt||'')}`;deps.$('activityPreviewTitle').textContent=done?'Ảnh cuối cùng':'Bản xem trước trực tiếp';deps.$('activityPreviewMeta').textContent=`${stageLabel}${stepPart?` · ${stepPart}`:''}${variantPart?` · ${variantPart}`:''}`;}
+  const timeline=deps.$('activityTimeline'),timelineSignature=JSON.stringify([stages,state.stage,state.status,currentIndex]);if(timeline.dataset.renderSignature!==timelineSignature){timeline.dataset.renderSignature=timelineSignature;timeline.innerHTML=stages.map((stage,index)=>`<div class="activity-stage ${stage===state.stage||(state.stage==='inpaint-model-release'&&stage==='inpaint-model-loading')||(state.stage==='inpaint-variant-complete'&&stage==='inpaint-blending')?'current':''} ${(state.status==='completed'||index<currentIndex)?'complete':''}"><span class="stage-dot"></span><span>${STAGE_LABELS[stage]}</span><span>${stage===state.stage&&!done?'Đang chạy':state.status==='completed'||index<currentIndex?'Hoàn tất':'Chờ'}</span></div>`).join('');}
+  const results=state.results||[],resultsHost=deps.$('activityResults'),resultsSignature=JSON.stringify(results.slice(-12));if(resultsHost.dataset.renderSignature!==resultsSignature){resultsHost.dataset.renderSignature=resultsSignature;resultsHost.innerHTML=results.length?results.slice(-12).reverse().map((item)=>`<article class="live-result"><img src="${escapeHtml(resultImageUrl(item))}" alt="Kết quả ${escapeHtml(item.seed||'')}"><strong>${escapeHtml(item.sampleId?.split('/').pop()||`Seed ${item.seed}`)}</strong><small>${item.seed!==undefined?`Seed ${escapeHtml(item.seed)}`:''}${item.kind==='inpaint'?` · ngoài mask ${(Number(item.outsideMaskMAE||0)*100).toFixed(3)}%`:['text-to-image','outpaint','enhance','makeup','character'].includes(item.kind)?'':` · điểm ${Number(item.qualityScore||0).toFixed(1)}`}</small></article>`).join(''):'<div class="activity-empty">Kết quả sẽ xuất hiện tại đây ngay khi phương án đầu tiên hoàn tất.</div>';}
+  const events=state.events||[],log=deps.$('activityLog'),logSignature=JSON.stringify(events.slice(-30));if(log.dataset.renderSignature!==logSignature){log.dataset.renderSignature=logSignature;log.innerHTML=events.length?events.slice(-30).reverse().map((event)=>`<div><time>${new Date(event.timestamp).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</time><span>${escapeHtml(event.message)}</span></div>`).join(''):'<div class="activity-empty">Đang chờ sự kiện đầu tiên…</div>';}
+  const preview=state.preview?.file||state.preview?.url||results.at(-1)?.file;deps.$('activityPreview').hidden=!preview;if(preview){deps.$('activityPreviewImage').src=`${deps.outputUrl(preview)}?v=${encodeURIComponent(state.preview?.updatedAt||(!(state.preview?.file||state.preview?.url)&&results.at(-1)?.updatedAt)||state.updatedAt||'')}`;deps.$('activityPreviewTitle').textContent=done?'Ảnh cuối cùng':'Bản xem trước trực tiếp';deps.$('activityPreviewMeta').textContent=`${stageLabel}${stepPart?` · ${stepPart}`:''}${variantPart?` · ${variantPart}`:''}`;}
   renderGenerationLive(state,progress,elapsed,eta,done);
   deps.renderRunPromptTraces(state);
   if((['inpaint','tryon','outpaint','enhance','makeup','character'].includes(state.taskType)||(state.taskType==='text-to-image'&&deps.studioMode==='chroma'))&&currentAppView==='create'){
@@ -205,11 +235,12 @@ function jobProgress(job){if(['enhance','makeup','character'].includes(job.taskT
 
 async function runJobAction(action,jobId,button){button.disabled=true;try{if(action==='results'){const response=await fetch('/api/job-status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jobId})}),state=await response.json();if(!response.ok||!state.ok)throw new Error(state.error||'Không thể mở kết quả đã lưu.');deps.showGenerationResult(state);return;}if(action==='resume'){setActiveJob(jobId);await resumeActiveJob();}else if(action==='cancel'){setActiveJob(jobId);await cancelActiveJob();}await loadJobsOverview();}catch(error){deps.setMessage(error.message,'error');button.disabled=false;}}
 
-async function loadJobsOverview(){
+async function loadJobsOverview(force=false){
   const root=deps.$('jobsOverview');if(!root)return;
   try{
     const response=await fetch('/api/jobs'),result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Không thể đọc danh sách tác vụ');
     const jobs=result.jobs||[],running=jobs.filter((job)=>['running','cancelling'].includes(job.status)),interrupted=jobs.filter((job)=>job.status==='interrupted'),completed=jobs.filter((job)=>job.status==='completed'),failed=jobs.filter((job)=>['failed','cancelled'].includes(job.status));
+    const signature=JSON.stringify(jobs);if(!force&&root.dataset.jobsSignature===signature){window.WorkQueue?.render(root).catch(error=>deps.setMessage(error.message,'error'));return;}root.dataset.jobsSignature=signature;
     const attention=running.length+interrupted.length+failed.filter(job=>job.status==='failed').length;
     const summaryTitle=running.length?`${running.length} tác vụ đang xử lý`:interrupted.length?`${interrupted.length} tác vụ đang chờ tiếp tục`:'Mọi tác vụ đã ổn định';
     root.innerHTML=`<section class="jobs-command"><div class="jobs-command-status"><span class="live-dot ${running.length?'active':''}"></span><div><span class="card-kicker">TRẠNG THÁI HỆ THỐNG</span><strong>${summaryTitle}</strong><small>${attention?`${attention} mục cần theo dõi`:'Không có việc cần xử lý'} · cập nhật ${new Date().toLocaleTimeString('vi-VN')}</small></div></div><div class="jobs-command-actions">${interrupted[0]?`<button class="primary" data-job-action="resume" data-job-id="${escapeHtml(interrupted[0].jobId)}">Tiếp tục tác vụ</button>`:''}<button data-jobs-refresh aria-label="Làm mới danh sách tác vụ">↻ Làm mới</button></div></section>
@@ -218,8 +249,8 @@ async function loadJobsOverview(){
       <details class="jobs-maintenance"><summary><span><span class="card-kicker">QUẢN LÝ DỮ LIỆU</span><strong>Checkpoint và tác vụ cũ</strong></span><span aria-hidden="true">⌄</span></summary><div><p>Xóa trạng thái của tác vụ đã hoàn tất hoặc đã hủy. Ảnh và báo cáo vẫn được giữ nguyên.</p><button data-jobs-cleanup>Dọn checkpoint cũ</button></div></details>`;
     window.WorkQueue?.render(root).catch(error=>deps.setMessage(error.message,'error'));
     root.querySelectorAll('.jobs-list .job-card').forEach((card,index)=>{const job=jobs[index];if(['outpaint','text-to-image','enhance','makeup','character'].includes(job.taskType)&&(job.comparison||(job.results||[]).some(item=>item.file||item.image))){const button=document.createElement('button');button.textContent=job.comparison?'Mở bảng so sánh':job.taskType==='character'?'Xem tư thế & biểu cảm':job.taskType==='makeup'?'Xem ảnh trang điểm':job.taskType==='enhance'?'Xem ảnh cải thiện':job.taskType==='text-to-image'?'Xem ảnh đã tạo':'Xem ảnh mở rộng';button.dataset.jobAction='results';button.dataset.jobId=job.jobId;card.querySelector('.job-foot>div').append(button);}});
-    root.querySelector('[data-jobs-refresh]')?.addEventListener('click',loadJobsOverview);for(const button of root.querySelectorAll('[data-job-action]'))button.addEventListener('click',()=>runJobAction(button.dataset.jobAction,button.dataset.jobId,button));for(const filter of root.querySelectorAll('[data-job-filter]'))filter.addEventListener('click',()=>{for(const button of root.querySelectorAll('[data-job-filter]')){const selected=button===filter;button.classList.toggle('is-selected',selected);button.setAttribute('aria-pressed',String(selected));}for(const card of root.querySelectorAll('[data-job-group]'))card.hidden=filter.dataset.jobFilter!=='all'&&card.dataset.jobGroup!==filter.dataset.jobFilter;});root.querySelector('[data-jobs-cleanup]')?.addEventListener('click',async()=>{await deps.cleanupOldJobs();await loadJobsOverview();});
-  }catch(error){root.innerHTML=`<section class="jobs-live error"><div><span class="live-dot"></span><div><strong>Không thể tải tác vụ</strong><small>${escapeHtml(readableRequestError(error))}</small></div></div><button data-jobs-refresh>Thử lại</button></section>`;root.querySelector('[data-jobs-refresh]')?.addEventListener('click',loadJobsOverview);}
+    root.querySelector('[data-jobs-refresh]')?.addEventListener('click',()=>loadJobsOverview(true));for(const button of root.querySelectorAll('[data-job-action]'))button.addEventListener('click',()=>runJobAction(button.dataset.jobAction,button.dataset.jobId,button));for(const filter of root.querySelectorAll('[data-job-filter]'))filter.addEventListener('click',()=>{for(const button of root.querySelectorAll('[data-job-filter]')){const selected=button===filter;button.classList.toggle('is-selected',selected);button.setAttribute('aria-pressed',String(selected));}for(const card of root.querySelectorAll('[data-job-group]'))card.hidden=filter.dataset.jobFilter!=='all'&&card.dataset.jobGroup!==filter.dataset.jobFilter;});root.querySelector('[data-jobs-cleanup]')?.addEventListener('click',async()=>{await deps.cleanupOldJobs();await loadJobsOverview();});
+  }catch(error){delete root.dataset.jobsSignature;root.innerHTML=`<section class="jobs-live error"><div><span class="live-dot"></span><div><strong>Không thể tải tác vụ</strong><small>${escapeHtml(readableRequestError(error))}</small></div></div><button data-jobs-refresh>Thử lại</button></section>`;root.querySelector('[data-jobs-refresh]')?.addEventListener('click',()=>loadJobsOverview(true));}
 }
 
 function startJobsLiveUpdates(){clearInterval(jobsRefreshTimer);loadJobsOverview();jobsRefreshTimer=setInterval(()=>{if(!deps.$('hubView').hidden&&deps.$('jobsOverview'))loadJobsOverview();},3000);}

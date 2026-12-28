@@ -336,3 +336,15 @@ body[data-studio-task="body"] #anatomyRun {
     grid-template-columns: 1fr;
   }
 }
+
+body[data-studio-task="body"] .body-region-label { display: none; }
+body[data-studio-task="body"] :is(.body-change-types, .body-source-tabs) button[aria-pressed="true"] {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+body[data-studio-task="body"] :is(.body-change-types, .body-source-tabs) button:disabled {
+  color: var(--muted);
+  background: var(--surface);
+  opacity: 1;
+}

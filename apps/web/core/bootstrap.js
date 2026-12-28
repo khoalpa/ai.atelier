@@ -20,6 +20,7 @@ async function init() {
     deps.renderImageOptions(selectedImage?.id);
     if(selectedImage)await deps.loadImage(selectedImage);
     else deps.showEmptyEditorState();
+    await window.ServiceManagerUI?.restoreDraft();
     const persistedJob=localStorage.getItem('activeJobId');
     if(persistedJob){deps.setActiveJob(persistedJob);await deps.pollJobStatus();}
   } catch (error) {
@@ -474,6 +475,7 @@ for(const id of ['inpaintSeed','tryonSeed','chromaSeed'])deps.setupSeedControl(i
 },
 function initialize(){
 deps.setupExperience();
+window.ServiceManagerUI?.setupRestart();
 },
 function initialize(){
 window.StudioGuidance?.init();

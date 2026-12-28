@@ -1,0 +1,469 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-06T17:10:30.933Z",
+  "models": [
+    {
+      "id": "catvton",
+      "name": "CatVTON",
+      "kind": "tryon",
+      "path": "models/tryon/CatVTON",
+      "configKey": "catvtonModel",
+      "requiredFiles": [
+        "mix-48k-1024/attention/model.safetensors"
+      ],
+      "license": "CC-BY-NC-SA-4.0",
+      "source": "local"
+    },
+    {
+      "id": "catvton-base",
+      "name": "Stable Diffusion Inpainting for CatVTON",
+      "kind": "tryon-base",
+      "path": "models/tryon/stable-diffusion-inpainting",
+      "configKey": "catvtonBase",
+      "requiredFiles": [
+        "model_index.json",
+        "unet/config.json",
+        "scheduler/scheduler_config.json"
+      ],
+      "license": "See model directory",
+      "source": "local"
+    },
+    {
+      "id": "catvton-vae",
+      "name": "CatVTON VAE",
+      "kind": "vae",
+      "path": "models/tryon/sd-vae-ft-mse",
+      "configKey": "catvtonVae",
+      "requiredFiles": [
+        "config.json",
+        "diffusion_pytorch_model.bin"
+      ],
+      "license": "See model directory",
+      "source": "local"
+    },
+    {
+      "id": "sam2-tiny",
+      "name": "SAM 2.1 Tiny",
+      "kind": "segmentation",
+      "path": "models/segmentation/sam2.1_hiera_tiny.pt",
+      "configKey": "sam2Checkpoint",
+      "requiredFiles": [],
+      "license": "See model directory",
+      "source": "local"
+    },
+    {
+      "id": "yolo11-pose",
+      "name": "YOLO11n Pose",
+      "kind": "pose",
+      "path": "models/pose/yolo11n-pose.pt",
+      "configKey": "poseModel",
+      "requiredFiles": [],
+      "license": "AGPL-3.0",
+      "source": "local"
+    },
+    {
+      "id": "adetailer",
+      "name": "ADetailer Detection Models",
+      "kind": "detection",
+      "path": "models/detection/adetailer",
+      "configKey": "adetailerModel",
+      "requiredFiles": [
+        "snapshots/53cc19de382014514d9d4038601d261a7faa9b7b/face_yolov8n.pt"
+      ],
+      "license": "See model directory",
+      "source": "local"
+    },
+    {
+      "id": "yolo-world",
+      "name": "YOLO-World Mirror",
+      "kind": "detection",
+      "path": "models/detection/yolo-world",
+      "configKey": "yoloWorldModel",
+      "requiredFiles": [
+        "snapshots/414d0eef6ce72b3375f87d9c33ebc8db1e7a97ef/yolov8x-worldv2.pt"
+      ],
+      "license": "See model directory",
+      "source": "local"
+    },
+    {
+      "id": "ip-adapter-sdxl",
+      "name": "IP-Adapter SDXL · Chỉ phong cách",
+      "kind": "adapter",
+      "architecture": "sdxl",
+      "textEncoder": "none",
+      "path": "models/adapters/ip-adapter",
+      "configKey": "ipAdapterSdxlModel",
+      "requiredFiles": [
+        "sdxl_models/ip-adapter_sdxl.bin",
+        "sdxl_models/image_encoder/config.json"
+      ],
+      "license": "Apache-2.0",
+      "source": "https://huggingface.co/h94/IP-Adapter"
+    },
+    {
+      "id": "ip-adapter-plus-sdxl-vit-h",
+      "name": "IP-Adapter Plus SDXL ViT-H · Bám ảnh mạnh",
+      "kind": "adapter",
+      "architecture": "sdxl",
+      "textEncoder": "none",
+      "path": "models/character/ip-adapter",
+      "configKey": "ipAdapterSdxlModel",
+      "requiredFiles": [
+        "sdxl_models/ip-adapter-plus_sdxl_vit-h.safetensors",
+        "models/image_encoder/config.json",
+        "models/image_encoder/model.safetensors"
+      ],
+      "license": "Apache-2.0",
+      "source": "https://huggingface.co/h94/IP-Adapter"
+    },
+    {
+      "id": "flux-chroma1-hd",
+      "name": "FLUX Chroma1-HD",
+      "kind": "text-to-image",
+      "textEncoder": "t5",
+      "path": "models/flux/chroma1-hd",
+      "configKey": "chromaModel",
+      "requiredFiles": [
+        "Chroma1-HD.safetensors",
+        "model_index.json",
+        "scheduler/scheduler_config.json",
+        "transformer/config.json",
+        "text_encoder/config.json",
+        "text_encoder/model.safetensors.index.json",
+        "tokenizer/tokenizer_config.json",
+        "tokenizer/spiece.model",
+        "vae/config.json",
+        "vae/diffusion_pytorch_model.safetensors"
+      ],
+      "license": "Apache-2.0",
+      "source": "https://huggingface.co/lodestones/Chroma1-HD",
+      "status": "integrated-smoke-passed",
+      "smokeReport": "workspace/review/chroma-smoke-20261013T164034314247Z.json",
+      "sha256": "d446d9695d08276f61e53653e025289dd96f7a489c27982a1fa54ecabc06642a"
+    },
+    {
+      "id": "flux-2-klein-4b",
+      "name": "FLUX.2 klein 4B",
+      "kind": "text-to-image",
+      "architecture": "flux2",
+      "textEncoder": "qwen",
+      "path": "models/flux/flux-2-klein-4b",
+      "configKey": "",
+      "requiredFiles": [
+        "installation.json",
+        "model_index.json",
+        "scheduler/scheduler_config.json",
+        "transformer/config.json",
+        "text_encoder/config.json",
+        "tokenizer/tokenizer_config.json",
+        "vae/config.json",
+        "transformer/diffusion_pytorch_model.safetensors",
+        "text_encoder/model.safetensors.index.json",
+        "text_encoder/model-00001-of-00002.safetensors",
+        "text_encoder/model-00002-of-00002.safetensors",
+        "vae/diffusion_pytorch_model.safetensors"
+      ],
+      "license": "Apache-2.0",
+      "source": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B",
+      "precision": "BF16",
+      "pipeline": "Flux2KleinPipeline",
+      "recommendedVramGb": "13–16",
+      "features": [
+        "Text-to-image",
+        "4 bước",
+        "CPU offload"
+      ],
+      "compatibility": "ready"
+    },
+    {
+      "id": "qwen-image-base",
+      "name": "Qwen-Image",
+      "kind": "text-to-image",
+      "architecture": "qwen-image",
+      "textEncoder": "qwen",
+      "path": "models/qwen/qwen-image",
+      "configKey": "qwenImageModel",
+      "requiredFiles": [
+        "model_index.json",
+        "transformer/config.json",
+        "text_encoder/config.json",
+        "tokenizer/tokenizer_config.json",
+        "vae/config.json"
+      ],
+      "license": "Apache-2.0",
+      "source": "https://huggingface.co/Qwen/Qwen-Image",
+      "precision": "BF16",
+      "pipeline": "QwenImagePipeline",
+      "recommendedVramGb": "16+ with sequential CPU offload",
+      "features": [
+        "Shared Qwen text encoder",
+        "Inpainting base",
+        "Depth ControlNet base"
+      ],
+      "compatibility": "ready"
+    },
+    {
+      "id": "qwen-image-controlnet-inpainting",
+      "name": "Qwen-Image ControlNet Inpainting",
+      "kind": "inpaint",
+      "architecture": "qwen-image-controlnet-inpaint",
+      "textEncoder": "qwen",
+      "path": "models/controlnet/qwen-image-inpainting",
+      "baseModelPath": "models/qwen/qwen-image",
+      "configKey": "inpaintModel",
+      "requiredFiles": [
+        "config.json",
+        "diffusion_pytorch_model.safetensors"
+      ],
+      "license": "Apache-2.0",
+      "source": "https://huggingface.co/InstantX/Qwen-Image-ControlNet-Inpainting",
+      "precision": "BF16",
+      "pipeline": "QwenImageControlNetInpaintPipeline",
+      "recommendedVramGb": "16+ with sequential CPU offload",
+      "features": [
+        "Object removal",
+        "Mask inpainting",
+        "Outpainting"
+      ],
+      "compatibility": "ready"
+    },
+    {
+      "id": "qwen-image-controlnet-union",
+      "name": "Qwen-Image ControlNet Union",
+      "kind": "controlnet",
+      "architecture": "qwen-image-controlnet",
+      "textEncoder": "qwen",
+      "path": "models/controlnet/qwen-image-union",
+      "baseModelPath": "models/qwen/qwen-image",
+      "configKey": "qwenImageControlNetModel",
+      "requiredFiles": [
+        "config.json",
+        "diffusion_pytorch_model.safetensors"
+      ],
+      "license": "Apache-2.0",
+      "source": "https://huggingface.co/InstantX/Qwen-Image-ControlNet-Union",
+      "precision": "BF16",
+      "pipeline": "QwenImageControlNetPipeline",
+      "recommendedVramGb": "16+ with sequential CPU offload",
+      "dependencies": [
+        "qwen-image-base",
+        "depth-anything-v2-large"
+      ],
+      "features": [
+        "Depth control",
+        "Canny edge control",
+        "Soft edge control",
+        "Pose control"
+      ],
+      "compatibility": "ready"
+    },
+    {
+      "id": "idm-vton",
+      "name": "IDM-VTON",
+      "kind": "tryon",
+      "architecture": "sdxl",
+      "path": "models/tryon/IDM-VTON",
+      "configKey": "idmVtonModel",
+      "requiredFiles": [
+        "model_index.json",
+        "unet/config.json",
+        "unet_encoder/config.json"
+      ],
+      "license": "CC-BY-NC-SA-4.0",
+      "source": "https://huggingface.co/yisol/IDM-VTON"
+    },
+    {
+      "id": "depth-anything-v2-large",
+      "name": "Depth Anything V2 Large",
+      "kind": "dependency",
+      "architecture": "depth-anything-v2",
+      "textEncoder": "none",
+      "path": "models/depth/depth-anything-v2-large",
+      "targetPath": "models/depth/depth-anything-v2-large",
+      "configKey": "depthEstimatorModel",
+      "requiredFiles": [
+        "config.json",
+        "preprocessor_config.json",
+        "model.safetensors"
+      ],
+      "source": "https://huggingface.co/depth-anything/Depth-Anything-V2-Large-hf",
+      "compatibility": "dependency",
+      "license": "CC-BY-NC-4.0",
+      "commercialUse": "Chỉ phi thương mại theo CC-BY-NC-4.0",
+      "version": "V2 Large",
+      "precision": "FP32",
+      "pipeline": "DepthAnythingForDepthEstimation",
+      "resolution": "518×518 nội bộ · xuất theo ảnh nguồn",
+      "recommendedVramGb": "2–4",
+      "formatLabel": "Transformers Safetensors",
+      "author": "Depth Anything",
+      "description": "Ước lượng depth map đơn ảnh cho tác vụ giữ chiều sâu và điều kiện hóa ControlNet.",
+      "features": [
+        "Monocular depth estimation",
+        "Depth map",
+        "Qwen ControlNet conditioning"
+      ],
+      "status": "downloaded",
+      "autoRegister": true
+    },
+    {
+      "id": "diffusion-pytorch-model",
+      "name": "Diffusion Pytorch Model",
+      "kind": "tryon",
+      "architecture": "auto",
+      "path": "models/tryon/IDM-VTON-DC/unet/diffusion_pytorch_model.bin",
+      "configKey": "",
+      "requiredFiles": [],
+      "license": "unknown",
+      "source": "local-auto-scan",
+      "status": "auto-detected",
+      "autoDetected": true,
+      "registeredAt": "2026-10-22T02:16:13.244Z"
+    },
+    {
+      "id": "virtual-tryon-dc",
+      "name": "Virtual Tryon Dc",
+      "kind": "tryon",
+      "architecture": "auto",
+      "path": "models/tryon/Leffa-DC/virtual_tryon_dc.pth",
+      "configKey": "",
+      "requiredFiles": [],
+      "license": "unknown",
+      "source": "local-auto-scan",
+      "status": "auto-detected",
+      "autoDetected": true,
+      "registeredAt": "2026-10-22T02:16:13.244Z"
+    },
+    {
+      "id": "realesrgan-x2plus",
+      "name": "Real-ESRGAN · Cải thiện ảnh 2×",
+      "kind": "enhancement",
+      "path": "models/enhancement/RealESRGAN_x2plus.pth",
+      "requiredFiles": [],
+      "license": "BSD-3-Clause",
+      "source": "local",
+      "architecture": "rrdbnet",
+      "features": [
+        "Cải thiện ảnh",
+        "Phóng lớn 2×"
+      ],
+      "sha256": "49fafd45f8fd7aa8d31ab2a22d14d91b536c34494a5cfe31eb5d89c2fa266abb"
+    },
+    {
+      "id": "appearance-feature-extractor",
+      "name": "Appearance Feature Extractor",
+      "kind": "checkpoint",
+      "architecture": "auto",
+      "path": "models/character/liveportrait/liveportrait/base_models/appearance_feature_extractor.pth",
+      "configKey": "",
+      "requiredFiles": [],
+      "license": "unknown",
+      "source": "local-auto-scan",
+      "status": "auto-detected",
+      "autoDetected": true,
+      "registeredAt": "2026-10-23T15:01:40.527Z"
+    },
+    {
+      "id": "motion-extractor",
+      "name": "Motion Extractor",
+      "kind": "checkpoint",
+      "architecture": "auto",
+      "path": "models/character/liveportrait/liveportrait/base_models/motion_extractor.pth",
+      "configKey": "",
+      "requiredFiles": [],
+      "license": "unknown",
+      "source": "local-auto-scan",
+      "status": "auto-detected",
+      "autoDetected": true,
+      "registeredAt": "2026-10-23T15:01:40.527Z"
+    },
+    {
+      "id": "spade-generator",
+      "name": "Spade Generator",
+      "kind": "checkpoint",
+      "architecture": "auto",
+      "path": "models/character/liveportrait/liveportrait/base_models/spade_generator.pth",
+      "configKey": "",
+      "requiredFiles": [],
+      "license": "unknown",
+      "source": "local-auto-scan",
+      "status": "auto-detected",
+      "autoDetected": true,
+      "registeredAt": "2026-10-23T15:01:40.527Z"
+    },
+    {
+      "id": "warping-module",
+      "name": "Warping Module",
+      "kind": "checkpoint",
+      "architecture": "auto",
+      "path": "models/character/liveportrait/liveportrait/base_models/warping_module.pth",
+      "configKey": "",
+      "requiredFiles": [],
+      "license": "unknown",
+      "source": "local-auto-scan",
+      "status": "auto-detected",
+      "autoDetected": true,
+      "registeredAt": "2026-10-23T15:01:40.527Z"
+    },
+    {
+      "id": "stitching-retargeting-module",
+      "name": "Stitching Retargeting Module",
+      "kind": "checkpoint",
+      "architecture": "auto",
+      "path": "models/character/liveportrait/liveportrait/retargeting_models/stitching_retargeting_module.pth",
+      "configKey": "",
+      "requiredFiles": [],
+      "license": "unknown",
+      "source": "local-auto-scan",
+      "status": "auto-detected",
+      "autoDetected": true,
+      "registeredAt": "2026-10-23T15:01:40.527Z"
+    },
+    {
+      "id": "diffusion-pytorch-model-2",
+      "name": "Diffusion Pytorch Model",
+      "kind": "checkpoint",
+      "architecture": "sdxl",
+      "path": "models/character/openpose-sdxl/diffusion_pytorch_model.safetensors",
+      "configKey": "",
+      "requiredFiles": [],
+      "license": "unknown",
+      "source": "local-auto-scan",
+      "status": "auto-detected",
+      "autoDetected": true,
+      "registeredAt": "2026-10-23T15:01:40.528Z"
+    },
+    {
+      "id": "diffusion-pytorch-model-fp16",
+      "name": "Diffusion Pytorch Model.Fp16",
+      "kind": "checkpoint",
+      "architecture": "sdxl",
+      "path": "models/character/sdxl-base/unet/diffusion_pytorch_model.fp16.safetensors",
+      "configKey": "",
+      "requiredFiles": [],
+      "license": "unknown",
+      "source": "local-auto-scan",
+      "status": "auto-detected",
+      "autoDetected": true,
+      "registeredAt": "2026-10-23T15:45:29.043Z"
+    },
+    {
+      "id": "dwpose-wholebody",
+      "name": "DWPose Whole-Body ONNX",
+      "kind": "pose",
+      "architecture": "auto",
+      "path": "models/pose/dwpose",
+      "configKey": "dwposeModel",
+      "requiredFiles": [
+        "yolox_l.onnx",
+        "dw-ll_ucoco_384.onnx"
+      ],
+      "license": "Apache-2.0",
+      "source": "https://huggingface.co/yzd-v/DWPose",
+      "status": "downloaded",
+      "revision": "",
+      "autoConvertRequested": false
+    }
+  ],
+  "quarantine": []
+}

@@ -24,6 +24,6 @@ test('backup and restore preserve migrated records and new records with no JSON 
 }));
 test('Python execution records are immediately visible to the Node repository',()=>fixture(async({home})=>{
  metadata.migrate(home);const file=path.join(home,'jobs/python-job.json'),root=path.resolve(__dirname,'..');
- execFileSync(path.join(root,'.venv-sam2/Scripts/python.exe'),['-c',"from services.ai.runtime import metadata; import sys; metadata.write(sys.argv[1], {'jobId':'python-job','status':'completed'}); assert metadata.exists(sys.argv[1])",file],{cwd:root,env:{...process.env,PYTHONPATH:root},windowsHide:true});
+ execFileSync((process.env.ATELIER_TEST_PYTHON||path.join(root,'.venv-sam2/Scripts/python.exe')),['-c',"from services.ai.runtime import metadata; import sys; metadata.write(sys.argv[1], {'jobId':'python-job','status':'completed'}); assert metadata.exists(sys.argv[1])",file],{cwd:root,env:{...process.env,PYTHONPATH:root},windowsHide:true});
  assert.equal(metadata.read(file).status,'completed');assert(metadata.entries(path.dirname(file)).includes('python-job.json'));assert(!fs.existsSync(file));
 }));

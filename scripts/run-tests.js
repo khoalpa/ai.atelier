@@ -20,13 +20,31 @@ for(const name of new Set(tracked)) {
 }
 // These directories are read-only inputs to the regression suite. Mutable data
 // is copied below; test servers never receive the user's queue or job files.
-for(const name of ['.venv-sam2','.venv-ai','models','weights','vendor','samples','node_modules']) {
-  const source=path.join(root,name),target=path.join(stage,name);
-  if(fs.existsSync(source)&&!fs.existsSync(target))fs.symlinkSync(source,target,'junction');
+
+function linkInput(source,target) {
+  if (!fs.existsSync(source) || fs.existsSync(target)) return;
+  try {
+    fs.symlinkSync(source,target,'junction');
+  } catch (error) {
+    if (!['EPERM','EACCES','ENOTSUP'].includes(error.code)) throw error;
+    const name=path.basename(target);
+    if(name==='samples'||name==='vendor'){
+      fs.cpSync(source,target,{recursive:true,filter:file=>{
+        if(fs.lstatSync(file).isSymbolicLink())return false;
+        return name==='samples'||fs.statSync(file).isDirectory()||file.endsWith('.py');
+      }});
+    }else console.warn('Unavailable test input:',name,error.code);
+  }
 }
+for(const name of ['.venv-sam2','.venv-ai','weights','vendor','samples','node_modules']) {
+  const source=path.join(root,name),target=path.join(stage,name);
+  linkInput(source,target);
+}
+linkInput(path.join(root,'models'),path.join(stage,'models'));
+if (!fs.existsSync(path.join(stage,'models'))) require('./seed-models')(stage);
 // Historical sample IDs can resolve to the private, read-only archive.
 const sampleArchive=path.join(root,'workspace','sample-archive'),stageArchive=path.join(stage,'workspace','sample-archive');
-if(fs.existsSync(sampleArchive)&&!fs.existsSync(stageArchive)){fs.mkdirSync(path.dirname(stageArchive),{recursive:true});fs.symlinkSync(sampleArchive,stageArchive,'junction');}
+if(fs.existsSync(sampleArchive)&&!fs.existsSync(stageArchive)){fs.mkdirSync(path.dirname(stageArchive),{recursive:true});linkInput(sampleArchive,stageArchive);}
 for(const name of ['config.json','prompts.json','character-presets.json','makeup-styles.json','export-presets.json']) {
   const source=path.join(root,'workspace',name),target=path.join(stage,'workspace',name);
   if(fs.existsSync(source)){fs.mkdirSync(path.dirname(target),{recursive:true});fs.copyFileSync(source,target);}
@@ -44,7 +62,7 @@ async function run(name) {
   const command=name.endsWith('.py')?python:process.execPath;
   const output=fs.createWriteStream(path.join(report,name+'.log'));
   const fixture=option('--quality-fixture',path.join(root,'workspace/diagnostics/refactor/quality-fixture-v3/fixture'));
-  const child=spawn(command,[path.join(stage,'tests',name)],{cwd:stage,windowsHide:true,env:{...process.env,QUALITY_FIXTURE_ROOT:fixture,PYTHONPATH:stage,PYTHONUTF8:'1',PYTHONIOENCODING:'utf-8',ATELIER_TEST_WORKSPACE_ARTIFACTS:'0',ATELIER_DISABLE_BACKGROUND:'1'}});
+  const child=spawn(command,[path.join(stage,'tests',name)],{cwd:stage,windowsHide:true,env:{...process.env,QUALITY_FIXTURE_ROOT:fixture,ATELIER_TEST_PYTHON:python,ATELIER_TEST_INPUT_ROOT:root,PYTHONPATH:stage,PYTHONUTF8:'1',PYTHONIOENCODING:'utf-8',ATELIER_TEST_WORKSPACE_ARTIFACTS:'0',ATELIER_DISABLE_BACKGROUND:'1'}});
   child.stdout.pipe(output,{end:false});child.stderr.pipe(output,{end:false});
   let timedOut=false;const timer=setTimeout(()=>{timedOut=true;child.kill();},180000);
   const code=await new Promise(resolve=>{child.once('error',error=>{output.write(String(error));resolve(-1);});child.once('exit',resolve);});

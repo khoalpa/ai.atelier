@@ -31,6 +31,13 @@ vm.createContext(context);vm.runInContext(require('./helpers/source').read(path.
     assert.equal(skin.skinSmooth,35);assert.equal(skin.preserveTexture,true);
     assert.equal(skin.editableMask,'selected-pixels');assert.equal(skin.protectedDetailMask,'protected-pixels');
   }
+  fields.enhanceMethod.value='body-reconstruct';fields.enhanceScope.value='all';selected=0;api.sync();
+  assert.equal(fields.enhanceScope.value,'selected');assert.equal(fields.enhanceScope.disabled,true);
+  assert.equal(fields.skinRetouchControls.hidden,true);assert.equal(fields.enhanceRun.disabled,true);
+  assert.throws(()=>api.payload(),/Tô vùng/);
+  selected=10;api.sync();const body=api.payload(true);
+  assert.equal(body.method,'body-reconstruct');assert.equal(body.scope,'selected');assert.equal(body.profile,'portrait');
+  assert.equal(body.skinSmooth,0);assert.equal(body.preserveTexture,true);assert.equal(api.primaryLabel(),'Xem thử vùng cơ thể');
   fields.enhanceMethod.value='skin-edge';fields.enhanceScope.value='all';selected=0;api.sync();
   assert.equal(fields.enhancePreview.disabled,true);assert.equal(fields.enhanceScope.value,'selected');
   selected=10;api.sync();assert.equal(fields.enhanceRun.disabled,false);

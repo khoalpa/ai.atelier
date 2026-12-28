@@ -480,3 +480,10 @@ body[data-studio-task="chroma"] .settings-panel>#chromaGeneratorPanel{padding-bo
 .tryon-region-main>strong{color:var(--text)}.tryon-region-main>small,.tryon-quality-main>small{color:var(--muted);font-size:10px;font-weight:400}
 .tryon-quality-main>.variant-count-field{margin:2px 0 0}
 .tryon-description-main>label,.tryon-description-main>details,.tryon-description-main>small{margin:0}.tryon-description-main[hidden],.tryon-input-main[hidden]{display:none}
+
+.studio-readiness.pose-blocked { align-items: stretch; flex-direction: column; }
+.studio-readiness.pose-blocked :is(.studio-guide, .studio-requirements) {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}

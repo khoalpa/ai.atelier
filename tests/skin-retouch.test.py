@@ -156,6 +156,24 @@ class SkinTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'model sửa da AI'):
             enhancement.enhance(dict(sampleId='source.png', method='skin-ai', editableMask=encode(self.mask)), self.env)
         self.assertFalse(self.env['OUTPUTS'].exists())
+    def test_body_review_rejects_missing_selected_hand(self):
+        points = np.array([[80+i*3, 30+i*5, 1.] for i in range(17)])
+        mask = Image.new('L', self.mask.size); ImageDraw.Draw(mask).ellipse((points[9,0]-15, points[9,1]-15, points[9,0]+15, points[9,1]+15), fill=255)
+        before = {'box':[20,10,210,175], 'keypoints':points.tolist(), 'handKeypoints':{}}
+        after = {'box':[20,10,210,175], 'keypoints':points.tolist(), 'handKeypoints':{'left':[],'right':[]}}
+        review = skin.body_review(Image.fromarray(self.before), Image.fromarray(self.before), mask,
+                                  {'detect_people_pose':Mock(side_effect=[[before],[after]])})
+        self.assertFalse(review['passed'])
+        self.assertIn('0/5 ngón', ' '.join(review['issues']))
+    def test_body_review_accepts_continuous_arm_and_five_fingers(self):
+        points = np.array([[80+i*3, 30+i*5, 1.] for i in range(17)])
+        mask = Image.new('L', self.mask.size); ImageDraw.Draw(mask).ellipse((points[9,0]-15, points[9,1]-15, points[9,0]+15, points[9,1]+15), fill=255)
+        hand = [[100+i, 100+i, 1.] for i in range(21)]
+        person = {'box':[20,10,210,175], 'keypoints':points.tolist(), 'handKeypoints':{'left':hand,'right':hand}}
+        review = skin.body_review(Image.fromarray(self.before), Image.fromarray(self.before), mask,
+                                  {'detect_people_pose':Mock(side_effect=[[person],[person]])})
+        self.assertTrue(review['passed'])
+        self.assertEqual(review['hands']['left']['visibleFingers'], 5)
 
 
 if __name__ == '__main__': unittest.main()

@@ -98,7 +98,7 @@ async function replaceBackground(scene,b){
   ctx.save();if(b.shadow?.opacity){ctx.shadowColor=`rgba(0,0,0,${b.shadow.opacity})`;ctx.shadowBlur=b.shadow.blur;ctx.shadowOffsetX=b.shadow.x;ctx.shadowOffsetY=b.shadow.y;}ctx.drawImage(subject,0,0);ctx.restore();
 }
 let work=Promise.resolve();
-self.onmessage=event=>{const message=event.data;work=work.then(async()=>{
+self.onmessage=event=>{const message=event.data;if(message.action==='ready'){self.postMessage({ready:true});return;}work=work.then(async()=>{
   try{
     if(message.action==='mask'){
       const d=message.document,s=message.selection||d.selection;if(s?.maskUrl)await bitmap(s.maskUrl);const pixels=selectionPixels(s,{x:0,y:0,width:d.source.width,height:d.source.height});if(!pixels)throw Error('Chọn vùng trước.');let result=canvas(d.source.width,d.source.height);context(result).putImageData(new ImageData(pixels,d.source.width,d.source.height),0,0);

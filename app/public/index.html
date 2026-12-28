@@ -59,6 +59,7 @@
     <div class="header-actions">
       <button id="helpButton" class="icon-button" aria-label="Hướng dẫn">?</button>
       <button class="icon-button settings-nav" data-view="settings" aria-label="Cài đặt và quản trị" title="Cài đặt và quản trị">⚙</button>
+      <button id="restartAppButton" class="icon-button" type="button" aria-label="Khởi động lại ứng dụng" title="Khởi động lại ứng dụng">↻</button>
       <button id="safeExitButton" class="icon-button safe-exit-button" type="button" aria-label="Đóng ứng dụng an toàn" title="Đóng ứng dụng an toàn">⏻</button>
       <div class="status"><span></span><strong>Offline</strong></div>
     </div>
@@ -590,9 +591,13 @@
 
 	  <!-- Cải thiện ảnh -->
       <section id="studioEnhancePanel" class="studio-task-panel enhance-panel" hidden aria-label="Cải thiện ảnh">
-        <label>Cách cải thiện<select id="enhanceMethod"><optgroup label="Cải thiện ảnh"><option value="light">Cải thiện nhẹ · giữ kích thước</option><option value="ai2x">Phóng lớn AI 2×</option></optgroup><optgroup label="Làm mịn &amp; sửa da"><option value="skin-smooth">Làm mịn da tự nhiên</option><option value="skin-heal">Xóa khuyết điểm nhỏ</option><option value="skin-ai">Sửa vùng da bằng AI</option><option value="skin-edge">Làm rõ viền da</option></optgroup></select></label>
+        <label>Cách cải thiện<select id="enhanceMethod"><optgroup label="Cải thiện ảnh"><option value="light">Cải thiện nhẹ · giữ kích thước</option><option value="removal-residue">Xóa vệt sót</option><option value="ai2x">Phóng lớn AI 2×</option></optgroup><optgroup label="Làm mịn &amp; sửa da"><option value="skin-smooth">Làm mịn da tự nhiên</option><option value="skin-heal">Xóa khuyết điểm nhỏ</option><option value="skin-ai">Sửa vùng da bằng AI</option><option value="skin-edge">Làm rõ viền da</option></optgroup><optgroup label="Tái tạo"><option value="body-reconstruct">Tái tạo cơ thể</option></optgroup></select></label>
         <label id="enhanceProfileRow">Loại ảnh<select id="enhanceProfile"><option value="product">Ảnh sản phẩm · ưu tiên màu và chất liệu</option><option value="portrait">Ảnh người mẫu · xử lý nhẹ</option><option value="general">Ảnh tổng thể</option></select></label>
         <label id="enhanceLevelRow"><span id="enhanceLevelLabel">Mức độ</span><select id="enhanceLevel"><option value="light">Nhẹ</option><option value="balanced" selected>Cân bằng</option><option value="strong">Mạnh</option></select></label>
+        <div id="residueControls" hidden>
+          <label>Cách xử lý<select id="residueMode"><option value="blend">Hòa nền</option><option value="patch">Vá lại nền</option></select></label>
+          <details id="residueReference" hidden><summary>Vùng xóa lần trước</summary><p>Trắng là vùng đã xóa. Tô riêng phần còn sót trên ảnh, kể cả bên ngoài vùng trắng.</p><img id="residueReferenceImage" alt="Bản đồ vùng xóa trước đó" style="max-width:100%;max-height:220px"></details>
+        </div>
         <div id="skinRetouchControls" hidden>
           <label for="skinSmooth">Mức làm mịn <output id="skinSmoothValue">35%</output><input id="skinSmooth" type="range" min="0" max="100" value="35" step="1"></label>
           <label class="skin-texture-toggle"><input id="skinPreserveTexture" type="checkbox" checked>Giữ vân da tự nhiên</label>
@@ -778,7 +783,6 @@
         <div class="canvas-image-actions"><span id="imageInfo">—</span><button id="saveFullSizeImageButton" type="button" title="Tải tệp ảnh gốc, giữ nguyên số pixel và chất lượng" disabled>Lưu ảnh kích thước gốc</button><button id="deselectImageButton" disabled>Bỏ chọn ảnh</button></div>
         <span>Đỏ: vùng sẽ chỉnh · Ngoài vùng: được bảo vệ</span>
       </div>
-      <div id="canvasWrap" class="canvas-wrap">
         <div class="editor-zoom-controls" role="group" aria-label="Thu phóng khi sửa mask">
           <button id="editorZoomOut" type="button" aria-label="Thu nhỏ ảnh">−</button>
           <output id="editorZoomValue" aria-live="polite" title="Tỷ lệ so với chế độ vừa khung">100%</output>
@@ -787,6 +791,7 @@
           <button id="editorPanToggle" type="button" aria-pressed="false">Di chuyển ảnh</button>
           <small>Cuộn để zoom · Alt + kéo để di chuyển</small>
         </div>
+      <div id="canvasWrap" class="canvas-wrap">
         <section id="outpaintStage" class="outpaint-stage" hidden>
           <p>Vùng ô caro sẽ được AI tạo thêm. Kéo ảnh để đặt bố cục, hoặc nhập vị trí ở bảng thiết lập.</p>
           <canvas id="outpaintPreview" aria-label="Xem trước khung ảnh mở rộng; dùng các ô vị trí để điều chỉnh bằng bàn phím"></canvas>
@@ -814,6 +819,7 @@
             </div>
             <div class="studio-focus-actions">
               <button id="studioChooseResult" class="primary" type="button">Chọn làm kết quả cuối</button>
+              <button id="studioRemoveResidue" type="button" hidden>Xóa vệt sót</button>
               <span id="studioOutpaintContextActions"></span>
               <span id="studioCharacterContextActions" class="character-result-actions" hidden></span>
             </div>
@@ -950,6 +956,18 @@
     <section id="promptAssistChanges" class="prompt-assist-feedback" hidden></section>
     <section id="promptAssistWarnings" class="prompt-assist-feedback warnings" hidden></section>
     <div class="button-row"><button id="applyPromptAssistButton" class="primary">Áp dụng bản nháp</button><button id="copyPromptAssistButton">Sao chép</button><button id="keepPromptAssistButton">Giữ nội dung hiện tại</button></div>
+  </dialog>
+
+  <dialog id="restartAppDialog" class="safe-exit-dialog" aria-labelledby="restartAppTitle">
+    <form method="dialog">
+      <h2 id="restartAppTitle">Khởi động lại AI Atelier?</h2>
+      <p>Studio và dịch vụ xử lý ảnh sẽ khởi động lại. Tab này sẽ tự kết nối khi ứng dụng sẵn sàng.</p>
+      <p id="restartAppStatus" role="status" aria-live="polite"></p>
+      <div class="button-row">
+        <button id="confirmRestartApp" class="primary" type="button">Khởi động lại</button>
+        <button id="cancelRestartApp" type="submit" autofocus>Quay lại</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="safeExitDialog" class="safe-exit-dialog" aria-labelledby="safeExitTitle">

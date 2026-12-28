@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
+const inputRoot = process.env.ATELIER_TEST_INPUT_ROOT || root;
 function workspaceArtifactExists(relativePath) {
   if (fs.existsSync(path.join(root, relativePath))) return true;
   const suffix=relativePath.replace(/^workspace[\\/]/,'').split(/[\\/]/).join(path.sep);
@@ -70,7 +71,7 @@ for (const feature of ['compareSlider', 'reviewFilter', 'exportApprovedButton'])
 }
 console.log('OK: lưu trạng thái, so sánh và xuất manifest Sprint 3E đã được khai báo.');
 
-assert.ok(fs.existsSync(path.join(root, 'models/pose/yolo11n-pose.pt')), 'Thiếu checkpoint pose local');
+assert.ok(fs.existsSync(path.join(inputRoot, 'models/pose/yolo11n-pose.pt')), 'Thiếu checkpoint pose local');
 for (const feature of ['usePoseToggle', 'keypoints', 'poseAvailable']) {
   const combined = require('./helpers/source').read(path.join(root, 'app/public/app.js'), 'utf8') + require('./helpers/source').read(path.join(root, 'ai_service.py'), 'utf8');
   assert.ok(combined.includes(feature), `Thiếu chức năng Sprint 3F: ${feature}`);
@@ -299,8 +300,8 @@ assert.equal(chroma.status,'integrated-smoke-passed');
 assert.ok(chroma.requiredFiles.includes('text_encoder/model.safetensors.index.json'));
 assert.ok(chroma.requiredFiles.includes('vae/diffusion_pytorch_model.safetensors'));
 assert.equal(chroma.sha256,'d446d9695d08276f61e53653e025289dd96f7a489c27982a1fa54ecabc06642a');
-assert.ok(fs.existsSync(path.join(root,'models/flux/chroma1-hd/Chroma1-HD.safetensors')),'Thiếu checkpoint Chroma1-HD');
-assert.equal(fs.statSync(path.join(root,'models/flux/chroma1-hd/Chroma1-HD.safetensors')).size,17800038288);
+assert.ok(fs.existsSync(path.join(inputRoot,'models/flux/chroma1-hd/Chroma1-HD.safetensors')),'Thiếu checkpoint Chroma1-HD');
+assert.equal(fs.statSync(path.join(inputRoot,'models/flux/chroma1-hd/Chroma1-HD.safetensors')).size,17800038288);
 assert.ok(fs.existsSync(path.join(root,'docs/SPRINT-4S.md')),'Thiếu tài liệu Sprint 4S');
 console.log('OK: FLUX Chroma1-HD Sprint 4S đã được tải, xác minh và đăng ký.');
 for (const feature of ['chroma_required_files','load_chroma_pipe','chroma_smoke','enable_model_cpu_offload'])assert.ok(require('./helpers/source').read(path.join(root,'ai_service.py'),'utf8').includes(feature),`Thiếu tích hợp Chroma Sprint 5G: ${feature}`);

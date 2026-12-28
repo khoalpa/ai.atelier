@@ -11,6 +11,8 @@ $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $releaseRoot = Join-Path $Destination "ai-atelier-$appVersion-$stamp"
 . (Join-Path $PSScriptRoot 'scripts\runtime.ps1')
 $node = Resolve-AtelierRuntime -Root $PSScriptRoot -Kind node
+& $node (Join-Path $PSScriptRoot 'scripts\seed-models.js')
+if ($LASTEXITCODE -ne 0) { throw 'Failed to initialize model catalogs.' }
 & $node (Join-Path $PSScriptRoot 'scripts\build-web.js') | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Không dựng được giao diện phát hành.' }
 New-Item -ItemType Directory -Path $releaseRoot -Force | Out-Null
@@ -23,6 +25,11 @@ foreach ($item in $required) {
   Copy-Item -LiteralPath $source -Destination $releaseRoot -Recurse -Force
 }
 
+foreach ($catalog in @('registry.json','lora/registry.json','external-sources.json','inpaint-candidates.json')) {
+  $catalogPath = Join-Path $releaseRoot "scripts/default-models/$catalog"
+  if (-not (Test-Path -LiteralPath $catalogPath -PathType Leaf)) { throw "Missing catalog: $catalog" }
+  Get-Content -LiteralPath $catalogPath -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop | Out-Null
+}
 $sampleArgs = @((Join-Path $PSScriptRoot 'scripts\bundle-samples.js'), (Join-Path $releaseRoot 'samples'))
 if ($IncludeSampleTests) { $sampleArgs += '--include-tests' }
 & $node @sampleArgs | Out-Host

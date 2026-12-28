@@ -21,7 +21,7 @@ for (const [source, collection] of [['registry', registry.models], ['catalog', c
   assert.deepEqual(model.requiredFiles, ['config.json', 'preprocessor_config.json', 'model.safetensors']);
 }
 
-const installed = path.join(root, 'models/depth/depth-anything-v2-large');
+const installed = path.join(process.env.ATELIER_TEST_INPUT_ROOT || root, 'models/depth/depth-anything-v2-large');
 for (const file of ['config.json', 'preprocessor_config.json', 'model.safetensors']) {
   assert.ok(fs.existsSync(path.join(installed, file)), `missing installed model file: ${file}`);
 }

@@ -104,7 +104,17 @@ window.QualityLearning = (() => {
     cache = data;
     if (!data.results.some(result => result.id === activeResultId)) activeResultId = data.results[0]?.id || '';
     const list = currentDialog.querySelector('[data-quality-list]');
-    list.innerHTML = cards(data) || `<p>${data.settings.mode === 'off' ? 'Tính năng đang tắt. Bật trong Cài đặt để ghi nhận các tác vụ tiếp theo.' : dialogJob ? 'Chưa có đánh giá cho tác vụ này. Bộ kiểm tra đọc kết quả sau khi tác vụ hoàn tất.' : 'Chưa có kết quả được ghi nhận. Các tác vụ mới sẽ xuất hiện ở đây sau khi hoàn tất.'}</p>`;
+    const listSignature = JSON.stringify([data.results, data.errors]);
+    if (list.dataset.renderSignature !== listSignature) {
+      list.dataset.renderSignature = listSignature;
+      list.innerHTML = cards(data) || `<p>${data.settings.mode === 'off' ? 'Tính năng đang tắt. Bật trong Cài đặt để ghi nhận các tác vụ tiếp theo.' : dialogJob ? 'Chưa có đánh giá cho tác vụ này. Bộ kiểm tra đọc kết quả sau khi tác vụ hoàn tất.' : 'Chưa có kết quả được ghi nhận. Các tác vụ mới sẽ xuất hiện ở đây sau khi hoàn tất.'}</p>`;
+      if (data.errors.length) {
+        const details = document.createElement('details');
+        const title = document.createElement('summary'); title.textContent = 'Lượt kiểm tra cần chú ý'; details.append(title);
+        for (const error of data.errors) { const p = document.createElement('p'); p.textContent = `${error.id}: ${error.error}`; details.append(p); }
+        list.append(details);
+      }
+    }
     const activeIndex = Math.max(0, data.results.findIndex(result => result.id === activeResultId));
     const navText = currentDialog.querySelector('[data-quality-position]');
     if (navText) navText.textContent = data.results.length ? `${activeIndex + 1} / ${data.results.length}` : '0 / 0';
@@ -112,12 +122,6 @@ window.QualityLearning = (() => {
     if (previous) previous.disabled = activeIndex <= 0;
     if (next) next.disabled = !data.results.length || activeIndex >= data.results.length - 1;
     status(summary(data) + (data.jobs.processing ? ' · Đang kiểm tra kết quả…' : '') + (data.errors.length || data.workerError ? ' · Có lượt kiểm tra chưa hoàn tất; ảnh đã tạo vẫn được giữ.' : ''));
-    if (data.errors.length) {
-      const details = document.createElement('details');
-      const title = document.createElement('summary'); title.textContent = 'Lượt kiểm tra cần chú ý'; details.append(title);
-      for (const error of data.errors) { const p = document.createElement('p'); p.textContent = `${error.id}: ${error.error}`; details.append(p); }
-      list.append(details);
-    }
     if (!data.results.length && dialogJob && data.settings.mode !== 'off' && emptyPolls++ < 10) {
       clearTimeout(refreshTimer); refreshTimer = setTimeout(() => refreshDialog().catch(error => status(error.message, true)), 4000);
     }

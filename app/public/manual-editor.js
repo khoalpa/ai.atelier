@@ -40,7 +40,7 @@
   }
   function refresh(){
     $('manualUndo').disabled=!history.undo.length||busy;$('manualRedo').disabled=!history.redo.length||busy;
-    for(const id of ['manualBefore','manualSave','manualExport','manualToStudio'])$(id).disabled=!doc||busy;
+    for(const id of ['manualBefore','manualExport','manualExportOriginal','manualToStudio'])$(id).disabled=!doc||busy;
     if(doc){$('manualWidth').value=doc.geometry.width;$('manualHeight').value=doc.geometry.height;for(const [key,value]of Object.entries(doc.adjustments)){const control=$('manualAdjust-'+key);if(document.activeElement!==control)control.value=value;$('manualAdjustValue-'+key).textContent=value>0?'+'+value:value;}}
     $('manualApplyCrop').disabled=!crop||busy;$('manualBefore').setAttribute('aria-pressed',String(before));$('manualBefore').textContent=before?'Trở lại ảnh đang chỉnh':'Xem trước chỉnh sửa';
     $('manualVersionInfo').textContent=project?`Phiên bản đã lưu: ${project.revision}. Khôi phục bản cũ sẽ tạo một phiên bản mới.`:'Phiên sẽ được lưu sau thao tác đầu tiên.';
@@ -149,7 +149,6 @@
     click('manualOpenImage',()=>$('manualImageFile').click());
     $('manualImageFile').onchange=run(async()=>{const file=$('manualImageFile').files[0];$('manualImageFile').value='';if(file)await exclusive(async()=>openAsset({data:await dataURL(file),name:file.name}),'Đang mở ảnh…');});
     $('manualName').oninput=()=>{if(doc&&!busy)changed('Đã đổi tên phiên.');};
-    click('manualSave',()=>exclusive(async()=>{await persist();status('Đã lưu phiên chỉnh sửa.');await loadLists();},'Đang lưu phiên…'));
     click('manualUndo',()=>{commitLive();const previous=history.back(doc);if(previous){doc=previous;selection=copy(doc.selection||{shapes:[],feather:0});crop=null;changed('Đã hoàn tác.');}});
     click('manualRedo',()=>{commitLive();const next=history.forward(doc);if(next){doc=next;selection=copy(doc.selection||{shapes:[],feather:0});crop=null;changed('Đã làm lại.');}});
     click('manualBefore',()=>{commitLive();before=!before;refresh();queueRender();});
@@ -183,9 +182,9 @@
     click('manualLoadProject',()=>exclusive(async()=>{const id=$('manualProjects').value;if(!id)throw Error('Chọn một phiên đã lưu.');await persist();const {project:loaded}=await api('project?id='+encodeURIComponent(id));resetSession(loaded.document,loaded);status('Đã mở lại phiên chỉnh sửa.');},'Đang mở phiên…'));
     click('manualSaveCopy',()=>exclusive(async()=>{requireImage();commitLive();if(saving)await saving.catch(()=>{});project=null;dirty=true;$('manualName').value+=' · bản sao';await persist();await loadLists();status('Đã lưu thành một phiên riêng.');},'Đang lưu bản sao…'));
     click('manualRestoreRevision',async()=>{if(!project)throw Error('Lưu phiên trước khi khôi phục.');await persist();const revision=Number($('manualRevision').value),{project:old}=await api(`project?id=${project.id}&revision=${revision}`);mutate('Đã khôi phục phiên bản '+revision,d=>{for(const key of Object.keys(d))delete d[key];Object.assign(d,copy(old.document));});await persist();});
-    click('manualExport',()=>exclusive(()=>exportCurrent(),'Đang xuất ảnh…'));click('manualToStudio',()=>exclusive(toStudio,'Đang chuẩn bị ảnh cho Studio…'));
+    click('manualExport',()=>exclusive(()=>exportCurrent(),'Đang xuất ảnh…'));click('manualExportOriginal',()=>exclusive(()=>exportCurrent('image/png'),'Đang lưu ảnh kích thước gốc…'));click('manualToStudio',()=>exclusive(toStudio,'Đang chuẩn bị ảnh cho Studio…'));
     dialog.addEventListener('keydown',event=>{
-      if(busy||/INPUT|TEXTAREA|SELECT/.test(event.target.tagName))return;const key=event.key.toLowerCase();if((event.ctrlKey||event.metaKey)&&key==='z'){event.preventDefault();$(event.shiftKey?'manualRedo':'manualUndo').click();}else if((event.ctrlKey||event.metaKey)&&key==='y'){event.preventDefault();$('manualRedo').click();}else if((event.ctrlKey||event.metaKey)&&key==='s'){event.preventDefault();$('manualSave').click();}else if(key==='enter'&&polygon.length){event.preventDefault();finishPolygon();}else if(!event.ctrlKey&&!event.metaKey&&{h:'pan',c:'crop',s:'select',b:'brush',v:'layer'}[key]){event.preventDefault();chooseTool({h:'pan',c:'crop',s:'select',b:'brush',v:'layer'}[key]);}
+      if(busy||/INPUT|TEXTAREA|SELECT/.test(event.target.tagName))return;const key=event.key.toLowerCase();if((event.ctrlKey||event.metaKey)&&key==='z'){event.preventDefault();$(event.shiftKey?'manualRedo':'manualUndo').click();}else if((event.ctrlKey||event.metaKey)&&key==='y'){event.preventDefault();$('manualRedo').click();}else if((event.ctrlKey||event.metaKey)&&key==='s'){event.preventDefault();exclusive(async()=>{await persist();status('Đã lưu phiên chỉnh sửa.');await loadLists();},'Đang lưu phiên…').catch(error=>status(error.message,true));}else if(key==='enter'&&polygon.length){event.preventDefault();finishPolygon();}else if(!event.ctrlKey&&!event.metaKey&&{h:'pan',c:'crop',s:'select',b:'brush',v:'layer'}[key]){event.preventDefault();chooseTool({h:'pan',c:'crop',s:'select',b:'brush',v:'layer'}[key]);}
     });
     global.addEventListener('beforeunload',event=>{if(dirty||saving){event.preventDefault();event.returnValue='';}});
   }
