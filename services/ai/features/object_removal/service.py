@@ -73,6 +73,17 @@ def prepare_region(source, mask, box, max_side, erase_conditioning=True):
     return image, model_mask, size
 
 
+def fill_latent_cells(mask, cell=16):
+    """Grow a prepared mask to whole cells for Qwen ControlNet Inpainting.
+
+    Qwen blacks out masked pixels, then samples the mask once per latent cell.
+    A thin or perforated mask is otherwise skipped or left partly black.
+    """
+    array = np.asarray(mask.convert('L'))
+    cells = array.reshape(array.shape[0]//cell, cell, array.shape[1]//cell, cell).max(axis=(1, 3))
+    return Image.fromarray(np.kron(cells, np.ones((cell, cell), np.uint8)))
+
+
 def restore_region(generated, box, unpadded_size):
     return generated.crop((0, 0, *unpadded_size)).resize(
         (box[2]-box[0], box[3]-box[1]), Image.Resampling.LANCZOS)

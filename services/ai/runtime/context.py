@@ -20,6 +20,7 @@ class TaskContext(Mapping):
     ensure_job_active: Callable
     persist_job_request: Callable
     load_inpaint_pipe: Callable
+    qwen_start_from_image: Callable
     load_text_to_image_pipe: Callable
     release_inpaint: Callable
     release_tryon: Callable

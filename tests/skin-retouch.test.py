@@ -126,9 +126,11 @@ class SkinTests(unittest.TestCase):
         self.env['torch'] = SimpleNamespace(cuda=SimpleNamespace(is_available=lambda:False), float32='float32',
             inference_mode=contextlib.nullcontext, Generator=lambda _:SimpleNamespace(manual_seed=lambda seed:seed))
         def generate(pipe, **kwargs):
-            kwargs['callback_on_step_end'](pipe, 0, 0, {})
+            for index in range(kwargs['num_inference_steps']): kwargs['callback_on_step_end'](pipe, index, 0, {})
             return SimpleNamespace(images=[kwargs['control_image']])
         self.env['traced_pipeline_call'] = Mock(side_effect=generate)
+        self.env['qwen_start_from_image'] = Mock(side_effect=lambda pipe, image, strength, steps, generator:
+            dict(latents=image, sigmas=strength, num_inference_steps=steps))
     def test_ai_contract_uses_local_model_and_isolates_adapters(self):
         self.fake_ai()
         with patch.object(skin, 'configuration', return_value={'modelReady':True}):
@@ -142,6 +144,44 @@ class SkinTests(unittest.TestCase):
         self.assertIn('control_mask', kwargs)
         self.assertIn('skin', kwargs['prompt'])
         self.assertEqual(self.env['release_inpaint'].call_count, 2)
+    def test_ai_starts_from_the_healed_skin_and_covers_every_spot(self):
+        # Qwen blacks out each selected pixel but reads the mask once per cell, so small
+        # spots stayed partly black. It also has no strength argument: the chosen level did nothing.
+        self.fake_ai()
+        source, mask = Image.new('RGB', (900, 900), (205, 160, 140)), Image.new('L', (900, 900))
+        for x in range(260, 640, 53):
+            for y in range(260, 640, 53): ImageDraw.Draw(mask).ellipse((x-6, y-6, x+6, y+6), fill=255)
+        used, steps = {}, []
+        with patch.object(skin, 'configuration', return_value={'modelReady':True}):
+            for level in ('light', 'balanced', 'strong'):
+                steps.clear()
+                _, metrics = skin.ai(source, mask, dict(method='skin-ai', level=level, preserveTexture=True), self.env,
+                                     lambda: None, lambda *args: steps.append(args))
+                kwargs = self.env['traced_pipeline_call'].call_args.kwargs
+                used[level] = kwargs['sigmas']
+                self.assertIs(kwargs['latents'], kwargs['control_image'])
+                self.assertEqual((metrics['inferenceSteps'], steps[-1]), (16, (16*metrics['aiRegions'],)*2))
+                sent = np.asarray(kwargs['control_mask'])
+                self.assertTrue((np.kron(sent[::16, ::16], np.ones((16, 16), np.uint8)) == sent).all())
+        self.assertLess(used['light'], used['balanced']); self.assertLess(used['balanced'], used['strong'])
+    def test_ai_matches_each_spot_to_the_skin_around_it(self):
+        # One offset for the whole area left every repaired spot visible as a faint disc.
+        self.fake_ai()
+        array = np.zeros((600, 900, 3), np.uint8); array[:, :450] = (205, 160, 140); array[:, 450:] = (150, 105, 85)
+        mask = Image.new('L', (900, 600)); spots = [(410, 300, -14), (490, 300, 9), (490, 360, -6)]
+        for x, y, _ in spots: ImageDraw.Draw(mask).ellipse((x-7, y-7, x+7, y+7), fill=255)
+        def generate(pipe, **kwargs):
+            image = np.asarray(kwargs['control_image']).astype(int); sent = np.asarray(kwargs['control_mask']) > 0
+            count, labels, _, centers = __import__('cv2').connectedComponentsWithStats(sent.astype(np.uint8), 8)
+            order = sorted(range(1, count), key=lambda i: (round(centers[i][0]/40), centers[i][1]))
+            for i, (_, _, shift) in zip(order, spots): image[labels == i] += shift
+            return SimpleNamespace(images=[Image.fromarray(image.clip(0, 255).astype(np.uint8))])
+        self.env['traced_pipeline_call'].side_effect = generate
+        with patch.object(skin, 'configuration', return_value={'modelReady':True}):
+            result, _ = skin.ai(Image.fromarray(array), mask, dict(method='skin-ai', level='balanced', preserveTexture=True),
+                                self.env, lambda: None, lambda *_: None)
+        change = np.abs(np.asarray(result).astype(int)-array.astype(int))[np.asarray(mask) > 0]
+        self.assertLessEqual(change.max(), 3)
     def test_safety_prompts_reach_both_repair_paths(self):
         from services.ai.models.removal import restoration_prompts
         self.fake_ai()
