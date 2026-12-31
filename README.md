@@ -2,7 +2,66 @@
 
 AI Atelier là studio chỉnh sửa và tạo ảnh chạy hoàn toàn trên máy Windows. Ứng dụng kết hợp trình sửa ảnh thủ công, các workflow AI và hàng đợi tác vụ bền vững trong một giao diện web cục bộ. Ảnh, model và metadata vận hành không được gửi ra dịch vụ bên ngoài.
 
-Phiên bản hiện tại: **3.0.0 — Kiến trúc mô-đun và tác vụ bền vững**.
+Phiên bản hiện tại: **3.3.1 — Chế độ chỉnh sửa, xem trước trang phục và thời gian chờ**.
+
+## Những thay đổi trong bản 3.3.1
+
+- **Cơ bản** ẩn các bảng tham số nâng cao. Chuyển sang **Nâng cao** để chỉnh model, seed hoặc LoRA. Đổi chế độ giữ nguyên thông số, lịch sử xóa và các nút hủy, tiếp tục.
+- Ảnh tham chiếu trang phục và ô hiển thị vùng bảo vệ dùng hai mã riêng.
+- Khi tính thời gian chờ, thời gian đã chạy chỉ được trừ cho ảnh đang xử lý. Các ảnh chưa bắt đầu vẫn được tính đủ thời gian dự kiến.
+
+### Kiểm tra hiệu năng và chất lượng
+
+Chạy từ thư mục dự án trong PowerShell trên máy đã cài môi trường AI và các model.
+
+```powershell
+.venv-sam2/Scripts/python.exe -X utf8 scripts/benchmark-models.py --versioned
+.venv-sam2/Scripts/python.exe -X utf8 scripts/recheck-geometry.py
+```
+
+- Báo cáo `workspace/diagnostics/models-3.3.1.html` ghi trung vị ba lượt sau một lượt làm nóng. Phép đo thành phần chỉ phản ánh đầu vào thử nghiệm. Với LivePortrait, bộ nhớ đỉnh bao gồm các thành phần đã nạp cùng lúc. Chạy lại sẽ cập nhật báo cáo cùng phiên bản.
+- Tệp `workspace/diagnostics/sd35-angle/quality-3.3.1.csv` đối chiếu cảnh báo hình học trên 12 ảnh đã lưu với nhận xét có mã SHA-256 trùng khớp. Dùng lệnh tạo bộ ảnh SD 3.5 bên dưới nếu chưa có dữ liệu.
+
+## Những thay đổi trong bản 3.3.0
+
+- **Hàng đợi** lấy thông tin lập lịch trực tiếp từ SQLite. Khi tính thời gian chờ, ứng dụng lấy tối đa 10 mẫu cùng loại trong 100 lô hoàn tất gần đây. Khi không đủ dữ liệu, thời gian chờ có thể chưa hiển thị.
+- **Phục hồi** kiểm tra tiến trình giữ hàng đợi trước khi tiếp quản. Nếu máy chủ AI chưa nhận diện được mã đã gửi, ứng dụng tra lại trạng thái có giới hạn. Khi vẫn không xác nhận được kết quả, hàng đợi tạm dừng để tránh tạo ảnh trùng. Kiểm tra kết quả đã lưu trước khi tạo lô mới. Chạy `node --test tests/queue-crash.test.js tests/workflow-executor.test.js` để thử phục hồi với dịch vụ AI giả lập.
+- **Hoạt động** hỗ trợ tìm tiếng Việt không dấu theo mã, ảnh, seed và nội dung lỗi. Chọn **Lỗi** để chỉ xem tác vụ thất bại. **Xóa bộ lọc** đưa danh sách về trạng thái ban đầu.
+- **Đo hiệu năng** bằng `.\.venv-sam2\Scripts\python.exe scripts/benchmark-enhancement.py` khi GPU CUDA đang rảnh. Kết quả nằm trong `workspace/diagnostics/enhancement-benchmark.json`. Công cụ chạy RealESRGAN x2 trên ba ảnh tổng hợp giảm từ 512 xuống 256 px, khởi động một lần và đo ba lượt mỗi ảnh. Thời gian GPU cộng các lần chạy mạng trên từng ô ảnh. Thời gian toàn lượt gồm kiểm tra và nạp model. VRAM là bộ nhớ đỉnh do PyTorch cấp phát trong tiến trình đo. PSNR cao hơn và MAE thấp hơn cho biết ảnh gần bản gốc hơn theo điểm ảnh.
+
+## Benchmark các model cục bộ
+
+Khi GPU rảnh, chạy từ thư mục dự án trong PowerShell. Công cụ dùng dữ liệu mẫu, trọng số đã cài và Ollama trên máy. Florence-2 dùng bộ thư viện riêng trong `workspace/runtime/florence-449`. Nếu thư mục này chưa có, chuẩn bị một lần bằng lệnh đầu.
+
+```powershell
+.\.venv-sam2\Scripts\python.exe -m pip install --no-deps --target workspace/runtime/florence-449 transformers==4.49.0 tokenizers==0.21.4 huggingface-hub==0.34.6
+.\.venv-sam2\Scripts\python.exe -X utf8 scripts/benchmark-models.py
+```
+
+Có thể thêm các mã model cách nhau bằng dấu cách để đo lại riêng từng mục, ví dụ `sam2-tiny yolo11-pose`. Lượt đo riêng giữ kết quả của các mục khác. Dùng `--report` để kiểm tra và dựng lại báo cáo HTML từ `workspace/diagnostics/models-benchmark.json`. Mã thoát khác 0 nếu thiếu phép đo hoặc còn lỗi.
+
+Báo cáo đo từng model hoặc thành phần theo cấu hình ghi ở từng dòng. Mạng khuếch tán dùng tensor mô phỏng, một bước mỗi lượt. Với Chroma và Qwen Image, cần đủ RAM để chuyển từng phần trọng số sang GPU. Ollama dùng hai model đã cài `llava:7b` và `qwen3:4b`. Kết quả không đánh giá chất lượng thẩm mỹ hay thời gian của toàn bộ workflow.
+
+## Kiểm tra workflow bằng ảnh mẫu
+
+- SD 3.5 dùng 28 bước và bật hỗ trợ hình học SLG trong benchmark. Studio bật tùy chọn này khi chọn SD 3.5. Có thể tắt trong Thiết lập nâng cao để so sánh với cùng seed.
+- Dùng `scripts/benchmark-workflows.py --geometry` để tạo 12 ảnh với bốn mô tả và các seed 4242, 17, 9031. Xem `workspace/diagnostics/sd35-angle/index.html`. Thêm tên nhóm như `--geometry chair glasses` để đo lại hai nhóm. Đánh giá thủ công chỉ hiển thị khi SHA-256 khớp với ảnh đã xem.
+- Trong Thiết lập nâng cao, bật kiểm tra vật thể SD 3.5 để phát hiện dấu hiệu cắt khung trên nền đơn giản và một số lỗi quai ấm đỏ, chân ghế, cặp bánh xe, cầu kính, tròng và càng kính. Với ghế và kính, bộ kiểm tra còn ước lượng góc nhìn từ độ đối xứng và vị trí các chi tiết. Phép kiểm tra dùng đường biên, khoảng trống và độ tương phản nên có thể bỏ sót hoặc cảnh báo nhầm. Ảnh cận cảnh và các yêu cầu ngoài nhóm hỗ trợ được bỏ qua. Tắt bằng `geometryGuard: false` nếu cần giữ nguyên seed. Khi có cảnh báo, Studio thử thêm tối đa hai seed và bổ sung mô tả bố cục nếu còn đủ ngân sách token. Mở chi tiết trên thẻ kết quả để xem từng seed. Lịch sử trong `geometry.attempts` lưu mô tả thực tế và lỗi của từng lượt.
+- Khi chuyển từng nhóm trọng số Qwen, chế độ `ATELIER_ENCODER_DISK=auto` ưu tiên đọc bộ mã hóa văn bản trực tiếp từ các tệp safetensors gốc. Nếu chỉ mục không khớp, ứng dụng dùng cơ chế lưu tạm trong `workspace/runtime/encoder-*` khi ổ đĩa còn dư trên 20 GiB sau khi trừ dung lượng trọng số. Đặt `ATELIER_ENCODER_DISK=1` để thử đường lưu tạm hoặc `ATELIER_ENCODER_DISK=0` để giữ bộ mã hóa trong RAM. Đặt `ATELIER_STREAM_OFFLOAD=0` nếu cần tắt chuyển trọng số bằng CUDA stream.
+- Phép thử xóa vật thể dùng mặt nạ Florence, bật xóa viền và xóa bóng tiếp xúc. Tùy chọn xóa bóng và nối mép bàn trong Studio mặc định tắt. Khi bật, ứng dụng có thể hiệu chỉnh ánh sáng ngoài vùng chọn tối đa 256 px dưới mép bàn và nối đường biên tối đa 48 px phía trên. Qua API cần bật cả `removeContactShadow` và `repairContactEdge` để nối mép. Nếu có hiệu chỉnh, `object_mask.png` lưu vùng xóa ban đầu và `editable_mask.png` lưu tổng vùng cho phép sửa. Kiểm tra ảnh ở kích thước thật trước khi sử dụng.
+
+Dùng GPU CUDA khi không có tác vụ người dùng. Lệnh đầu chạy các luồng tạo và sửa ảnh, lệnh sau kiểm tra các tệp PNG và dựng lại báo cáo từ kết quả đã lưu.
+
+```powershell
+.\.venv-sam2\Scripts\python.exe -X utf8 scripts/benchmark-workflows.py --all
+.\.venv-sam2\Scripts\python.exe -X utf8 scripts/benchmark-workflows.py --report
+```
+
+- Xem ảnh tại `workspace/diagnostics/workflows/index.html` và thông số tại `summary.json` trong cùng thư mục. Báo cáo lưu riêng kết quả từng lượt. Mỗi lần chạy lại một trường hợp sẽ cập nhật kết quả tương ứng.
+- Chạy riêng bằng cách thay `--all` bằng tên trường hợp. Các lựa chọn gồm `sd35`, `realvis`, `idm`, `klein`, `chroma`, `depth`, `florence`, `face`, `regenerate`, `makeup`, `compare`, `enhance`, `catvton`, `batch`, `anatomy`, `outpaint`, `inpaint`. Chạy `florence` trước `inpaint` để tạo mặt nạ chiếc bình. Các lượt sửa vùng Qwen dùng chung pipeline khi chạy cùng tiến trình. Phép thử giữ cả ảnh dưới ngưỡng đánh giá trong lô CatVTON.
+- Studio cho phép CLIP trong ba luồng tạo ảnh SD 3.5 Medium, RealVis XL và thử đồ IDM-VTON. Hai tuyến ControlNet cũ vẫn tắt. Giữ thư mục `_runs` để đối chiếu pixel khi dựng lại báo cáo. Với RealVis XL, công cụ đọc số kênh UNet từ header safetensors, sau đó dùng cấu hình SDXL cục bộ. SD3.5 chọn BF16 trên GPU hỗ trợ, FP32 trên thiết bị còn lại.
+- Florence-2 chạy trong tiến trình riêng dùng Transformers 4.49.0. Dùng `scripts/setup-florence.ps1` nếu chuyển sang máy mới. Tiến trình chính tiếp tục sử dụng thư viện của ứng dụng. Khi đo, VRAM của tiến trình con không được cộng vào VRAM của tiến trình chính.
+- Qwen và Chroma chọn chế độ chuyển trọng số dựa vào VRAM trống và kích thước model. Bộ nhớ hệ thống cần đủ cho trọng số được chuyển sang CPU. Thời gian từng lượt bao gồm các bước chuẩn bị và xuất ảnh. Trên Windows, `seconds` loại thời gian ngủ, `wallSeconds` giữ tổng thời gian. Mỗi trường hợp chỉ chạy một lượt, dùng để chẩn đoán.
 
 ## Cấu hình prompt và thư viện
 
@@ -20,9 +79,9 @@ Màn Prompt có ba phạm vi xuất: **Cấu hình prompt hệ thống**, **Thư
 
 Trình ghép dùng chung bộ biên soạn với trợ lý phía server, giữ các khối khóa, bỏ khối trùng hoàn toàn và báo yêu cầu mâu thuẫn. Negative prompt chỉ được gửi khi model hỗ trợ. Nội dung thư viện cá nhân không bị viết lại. Các bản prompt trước khi nâng cấp được giữ trong `promptQuality.baseline` cùng bản sao lưu; trạng thái kiểm chứng hình ảnh được ghi riêng, không suy ra từ việc kiểm tra mã nguồn đạt.
 
-Trong Prompt Builder, mục **Nội dung preset** cho phép chuyển giữa **Bản mở rộng · đang kiểm chứng** và **Bản gốc**. Chuyển phiên bản chỉ cập nhật các khối chưa khóa. Negative prompt tự nhập được giữ nguyên; các nội dung tự điền có thể thay theo preset và khả năng của model.
+Trong Prompt Builder, mục **Nội dung preset** cho phép chuyển giữa **V3 · đang kiểm chứng**, **V2 · bản mở rộng** và **Bản gốc**. Chuyển phiên bản chỉ cập nhật các khối chưa khóa. Negative prompt tự nhập được giữ nguyên; các nội dung tự điền có thể thay theo preset và khả năng của model.
 
-Chạy `node scripts/benchmark-prompt-quality.js` để đối chiếu các bản prompt với cùng model, seed, kích thước, bước và guidance. Báo cáo tại `workspace/diagnostics/prompt-quality-ab/` có trang xem ẩn nhãn phiên bản và tệp khóa nhãn riêng. Chỉ ghi nhận một bản tốt hơn sau khi xem ảnh; đánh giá AI thiếu cấu trúc không được thay bằng điểm suy từ việc trùng từ khóa.
+Dùng `node scripts/upgrade-prompts-v3.js` để nâng catalog V2 lên V3. Ứng dụng lưu bản sao trước khi ghi. Chạy `node scripts/benchmark-prompt-quality.js --three-seeds` để so sánh V2 và V3 qua cùng compiler cho 5 preset, mỗi preset 3 seed. Thêm `--case product` để chỉ chạy ca sản phẩm. Bỏ `--three-seeds` để dùng một seed. Báo cáo V3 tại `workspace/diagnostics/prompt-quality-ab-v3/` có trang xem ẩn nhãn phiên bản và tệp khóa nhãn riêng. Chỉ ghi nhận một bản tốt hơn sau khi xem ảnh; đánh giá AI thiếu cấu trúc không được thay bằng điểm suy từ việc trùng từ khóa.
 
 ### Yêu cầu
 

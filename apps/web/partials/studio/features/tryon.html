@@ -4,6 +4,8 @@
         <label>Cách thay trang phục<select id="tryonInputMode"><option value="reference">Theo ảnh mẫu</option><option value="description">Theo mô tả</option></select></label>
         <div id="tryonDescriptionFields" class="tryon-description-main" hidden>
           <label>Model tạo trang phục<select id="tryonDescriptionModel" disabled><option value="">Đang kiểm tra model…</option></select></label>
+          <label><input type="checkbox" id="opaqueNavyInsert"> Thay lớp vải trơn bên trong bằng vải kín xanh navy</label>
+          <small>Tô riêng lớp vải bên trong. Tùy chọn này giữ nếp vải gốc và chỉ lấy chi tiết bề mặt từ model.</small>
           <label>Bạn muốn nhân vật mặc gì?<textarea id="tryonDescription" rows="4" maxlength="16000"></textarea></label>
           <label>Điều cần tránh<textarea id="tryonDescriptionNegative" rows="2" maxlength="16000"></textarea></label>
           <small id="descriptionNegativeHint"></small>
@@ -11,7 +13,7 @@
             <label>Số bước<input id="descriptionSteps" type="number" min="4" max="60" value="40"></label>
             <label>Mức bám mô tả<input id="descriptionGuidance" type="number" min="1" max="50" step="0.5" value="6"></label>
             <label>Mức thay đổi<input id="descriptionStrength" type="number" min="0.2" max="1" step="0.05" value="1"></label>
-            <label>Độ phân giải<select id="descriptionResolution"><option>512</option><option>768</option><option selected>1024</option></select></label>
+            <label>Độ phân giải AI (px)<select id="descriptionResolution"><option>512</option><option>768</option><option selected>1024</option></select></label>
           </div><small>Đổi model sẽ áp dụng thông số riêng của model đó. Có thể chỉnh lại trước khi tạo.</small></details>
           <small id="tryonDescriptionHint">Không cần ảnh mẫu. Tô vùng cần thay hoặc tạo vùng tự động theo loại. Với ma-nơ-canh và tùy chỉnh, hãy tô vùng thủ công.</small>
         </div>
@@ -56,7 +58,7 @@
           </div>
         </details>
         <div class="compact-grid">
-          <label class="seed-field">Seed<div class="seed-control"><select id="tryonSeedMode" aria-label="Chế độ seed"><option value="default">Mặc định</option><option value="random">Ngẫu nhiên</option><option value="custom">Tùy chỉnh</option></select><div><input id="tryonSeed" type="number" min="0" max="2147483647" value="42" data-default-seed="42"><button id="tryonSeedRandom" type="button" title="Tạo seed tùy chỉnh ngẫu nhiên" aria-label="Tạo seed tùy chỉnh ngẫu nhiên">🎲</button><button id="tryonSeedReset" type="button" title="Đặt lại seed mặc định" aria-label="Đặt lại seed mặc định">↺</button></div></div></label>
+          <label class="seed-field">Seed<div class="seed-control"><select id="tryonSeedMode" aria-label="Chế độ seed"><option value="default">Mặc định (42)</option><option value="random">Ngẫu nhiên mỗi lượt</option><option value="custom">Tùy chỉnh</option></select><div><input id="tryonSeed" type="number" min="0" max="2147483647" value="42" data-default-seed="42"><button id="tryonSeedRandom" type="button" title="Tạo seed tùy chỉnh ngẫu nhiên" aria-label="Tạo seed tùy chỉnh ngẫu nhiên">🎲</button><button id="tryonSeedReset" type="button" title="Đặt lại seed mặc định" aria-label="Đặt lại seed mặc định">↺</button></div></div></label>
           <label class="variant-count-field">Số phương án<select id="tryonCount"><option selected>1</option><option>2</option><option>4</option></select></label>
           <label>Số bước<input id="tryonSteps" type="number" min="10" max="60" value="35"></label>
           <label>Guidance<input id="tryonGuidance" type="number" min="0.5" max="7.5" step="0.5" value="2.5"></label>

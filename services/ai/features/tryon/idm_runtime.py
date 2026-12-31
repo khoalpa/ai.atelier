@@ -82,6 +82,7 @@ def load_pipeline(model_path, vendor_path, device, unet_model_path=None):
         limit_denoising_residency(pipe)
     else:
         pipe.to(device)
+    pipe._atelier_clip_task = "idm-vton"
     return pipe
 
 

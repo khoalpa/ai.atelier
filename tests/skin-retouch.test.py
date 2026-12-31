@@ -142,6 +142,22 @@ class SkinTests(unittest.TestCase):
         self.assertIn('control_mask', kwargs)
         self.assertIn('skin', kwargs['prompt'])
         self.assertEqual(self.env['release_inpaint'].call_count, 2)
+    def test_safety_prompts_reach_both_repair_paths(self):
+        from services.ai.models.removal import restoration_prompts
+        self.fake_ai()
+        custom = dict(bodyPositive='repair instructions', bodyNegative='repair exclusions',
+                      restorePositive='restore instructions', restoreNegative='restore exclusions')
+        with patch('services.ai.prompting.catalog.read_catalog', return_value={'contentSafety':custom}), \
+             patch.object(skin, 'configuration', return_value={'modelReady':True}), \
+             patch.object(skin, 'body_review', return_value={'passed':True}):
+            skin.ai(Image.fromarray(self.before), self.mask, dict(method='body-reconstruct',level='balanced'),
+                    self.env, lambda:None, lambda *_:None)
+            args = self.env['traced_pipeline_call'].call_args.kwargs
+            self.assertEqual(args['prompt'], custom['bodyPositive'])
+            self.assertEqual(args['negative_prompt'], custom['bodyNegative'])
+            self.assertEqual(restoration_prompts(), dict(prompt=custom['restorePositive'],
+                negativePrompt=custom['restoreNegative'], generatedNegativePrompt=custom['restoreNegative']))
+
     def test_cancel_inside_ai_step_releases_model(self):
         self.fake_ai()
         def generate(pipe, **kwargs):

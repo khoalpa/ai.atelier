@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory() as temporary:
             prompt, negative = namespace['build_inpaint_instruction']('glasses', mode, architecture, request)
             assert prompt.count(request) == 1
             assert prompt.count(replacement) == 1
-            assert prompt.count('outside the mask 100% frozen and completely unchanged') == 1
+            assert prompt.count('Edit only the mask. Preserve expression, pose and all unmasked pixels.') == 1
             assert 'Avoid these failure modes:' not in prompt
             assert len(prompt) < 500
             assert 'Additional visual direction:' not in prompt

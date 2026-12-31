@@ -176,13 +176,17 @@ def adaptive_inpaint_context_padding(mask: Image.Image, requested_padding: int =
     return max(requested, min(256, adaptive))
 
 
-def adaptive_local_edge_blend(source: Image.Image, generated: Image.Image, hard_mask: Image.Image, feather_pixels: int = 12):
+def adaptive_local_edge_blend(source: Image.Image, generated: Image.Image, hard_mask: Image.Image, feather_pixels: int = 12, protected_edges=None):
     """Blend inward from the mask edge and repair only abnormal dark/bright seam pixels."""
     source_array = np.asarray(source.convert("RGB"), dtype=np.uint8)
     generated_array = np.asarray(generated.convert("RGB"), dtype=np.uint8)
     binary = (np.asarray(hard_mask, dtype=np.uint8) > 16).astype(np.uint8)
     feather = max(3, min(32, int(feather_pixels)))
-    distance = cv2.distanceTransform(binary, cv2.DIST_L2, 5)
+    # A locked lapel is a material boundary. Feather only from open edges,
+    # so even a narrow opening can use the full generated color.
+    domain = binary if protected_edges is None else binary | (np.asarray(protected_edges) > 16)
+    distance = cv2.distanceTransform(domain, cv2.DIST_L2, 5)
+    distance[binary == 0] = 0
     ramp = np.clip(distance / float(feather), 0.0, 1.0)
     alpha = ramp * ramp * (3.0 - 2.0 * ramp) * binary
     # Match only low-frequency color near the boundary; keep new content in

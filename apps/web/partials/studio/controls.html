@@ -1,7 +1,7 @@
     <aside class="panel controls settings-panel">
       <div class="panel-heading"><div><p class="eyebrow">THIẾT LẬP</p><h2>Chỉnh sửa ảnh</h2></div><div class="panel-heading-actions"><button id="resetEditorButton" title="Khôi phục các thiết lập của phiên hiện tại" disabled>↻ Đặt lại</button><span class="panel-badge">Tự lưu</span></div></div>
-      <div class="experience-switch" role="group" aria-label="Mức độ thiết lập"><button id="simpleExperienceButton" class="active" type="button" aria-pressed="true">Đơn giản</button><button id="expertExperienceButton" type="button" aria-pressed="false">Chuyên gia</button></div>
-      <p id="experienceHint" class="simple-help">Chỉ hiển thị những lựa chọn cần thiết để tạo kết quả.</p>
+      <div class="experience-switch" role="group" aria-label="Mức độ thiết lập"><button id="simpleExperienceButton" class="active" type="button" aria-pressed="true">Cơ bản</button><button id="expertExperienceButton" type="button" aria-pressed="false">Nâng cao</button></div>
+      <p id="experienceHint" class="simple-help">Chọn ảnh và mô tả yêu cầu. Các thiết lập nâng cao đã lưu vẫn được áp dụng.</p>
       <label>Nguồn ảnh
         <select id="imageSelect"></select>
       </label>
@@ -13,13 +13,91 @@
 
       <label>Nhãn vùng
         <select id="labelSelect">
-          <option value="full_body">Trang phục</option>
-          <option value="upper_body">Áo / thân trên</option>
-          <option value="lower_body">Quần / váy</option>
-          <option value="accessory">Phụ kiện</option>
-          <option value="shoes">Giày dép</option>
-          <option value="custom">Tùy chỉnh</option>
+          <optgroup label="Chọn tổng thể">
+            <option value="full_body" data-scope="full_body" data-classes="shirt, jacket, trousers, skirt, dress">Toàn bộ trang phục</option>
+            <option value="upper_body" data-scope="upper_body" data-classes="shirt, blazer, jacket, sweater">Tất cả các lớp áo</option>
+            <option value="lower_body" data-scope="lower_body" data-classes="trousers, shorts, skirt">Tất cả quần và váy</option>
+          </optgroup>
+          <optgroup label="Theo lớp áo" data-preset="shirt">
+            <option value="outer_top" data-classes="jacket, blazer, coat, cardigan, outerwear">Áo ngoài</option>
+            <option value="inner_top" data-classes="inner shirt, top under jacket, camisole, undershirt">Áo trong</option>
+            <option value="bra" data-classes="bra, bralette, sports bra">Áo lót</option>
+          </optgroup>
+          <optgroup label="Theo kiểu áo" data-preset="shirt">
+            <option value="jacket" data-classes="jacket, coat">Áo khoác</option>
+            <option value="blazer" data-classes="blazer, suit jacket">Áo blazer</option>
+            <option value="shirt" data-classes="button-up shirt, blouse">Áo sơ mi</option>
+            <option value="tshirt" data-classes="t-shirt">Áo thun</option>
+            <option value="polo" data-classes="polo shirt">Áo polo</option>
+            <option value="sweater" data-classes="sweater, knitted pullover">Áo len</option>
+            <option value="hoodie" data-classes="hoodie, hooded sweatshirt">Áo hoodie</option>
+            <option value="vest" data-classes="waistcoat, vest">Áo gile</option>
+            <option value="tank_top" data-classes="tank top, sleeveless shirt">Áo ba lỗ</option>
+            <option value="camisole" data-classes="camisole, spaghetti strap top">Áo hai dây</option>
+            <option value="crop_top" data-classes="crop top">Áo croptop</option>
+          </optgroup>
+          <optgroup label="Quần" data-preset="pants">
+            <option value="trousers" data-classes="trousers">Quần dài</option>
+            <option value="formal_pants" data-classes="tailored trousers">Quần âu</option>
+            <option value="jeans" data-classes="jeans">Quần jean</option>
+            <option value="shorts" data-classes="shorts">Quần short</option>
+            <option value="capri" data-classes="capri pants">Quần lửng</option>
+            <option value="wide_pants" data-classes="wide leg pants">Quần ống rộng</option>
+            <option value="leggings" data-classes="leggings">Quần legging</option>
+            <option value="joggers" data-classes="jogger pants">Quần jogger</option>
+            <option value="cargo_pants" data-classes="cargo pants">Quần túi hộp</option>
+            <option value="sweatpants" data-classes="sweatpants">Quần thể thao</option>
+            <option value="underpants" data-classes="underpants, briefs, panties">Quần lót</option>
+          </optgroup>
+          <optgroup label="Chân váy" data-preset="pants">
+            <option value="skirt" data-classes="skirt">Chân váy</option>
+            <option value="mini_skirt" data-classes="mini skirt">Chân váy ngắn</option>
+            <option value="midi_skirt" data-classes="midi skirt">Chân váy midi</option>
+            <option value="maxi_skirt" data-classes="long skirt">Chân váy dài</option>
+            <option value="a_line_skirt" data-classes="a-line skirt">Chân váy chữ A</option>
+            <option value="pleated_skirt" data-classes="pleated skirt">Chân váy xếp ly</option>
+            <option value="pencil_skirt" data-classes="pencil skirt">Chân váy bút chì</option>
+            <option value="skort" data-classes="skort">Quần giả váy</option>
+          </optgroup>
+          <optgroup label="Váy liền / đầm" data-preset="outfit">
+            <option value="dress" data-classes="dress">Váy liền</option>
+            <option value="mini_dress" data-classes="mini dress">Đầm ngắn</option>
+            <option value="maxi_dress" data-classes="maxi dress">Đầm dài</option>
+            <option value="evening_gown" data-classes="evening gown">Đầm dạ hội</option>
+            <option value="slip_dress" data-classes="slip dress">Đầm hai dây</option>
+          </optgroup>
+          <optgroup label="Phụ kiện">
+            <option value="accessory" data-preset="custom" data-classes="glasses, hat, jewelry, handbag">Tất cả phụ kiện</option>
+            <option value="glasses" data-classes="glasses">Kính</option>
+            <option value="hat" data-classes="hat">Mũ</option>
+            <option value="jewelry" data-classes="necklace, jewelry">Trang sức</option>
+            <option value="bag" data-classes="handbag, bag">Túi</option>
+          </optgroup>
+          <optgroup label="Giày dép">
+            <option value="shoes" data-classes="shoes, sandals">Giày dép</option>
+          </optgroup>
+          <optgroup label="Vật thể và môi trường" data-preset="custom">
+            <option value="bystander" data-classes="person">Người thừa</option>
+            <option value="wire" data-classes="wire, cable">Dây điện, dây cáp</option>
+            <option value="tableware" data-classes="bottle, cup, glass">Đồ vật trên bàn</option>
+            <option value="furniture" data-classes="chair, table, cabinet">Nội thất</option>
+            <option value="outdoor" data-classes="car, traffic sign, trash can">Vật thể ngoài trời</option>
+            <option value="lettering" data-classes="text">Chữ thừa</option>
+            <option value="debris" data-classes="litter, debris">Rác, vật nhỏ</option>
+          </optgroup>
+          <optgroup label="Khác">
+            <option value="mannequin" data-classes="mannequin">Ma-nơ-canh</option>
+            <option value="custom">Tùy chỉnh</option>
+          </optgroup>
         </select>
+      </label>
+      <label hidden>Vị trí trang phục
+        <select id="garmentSide">
+          <option value="all">Toàn ảnh</option>
+          <option value="left">Nửa trái ảnh</option>
+          <option value="right">Nửa phải ảnh</option>
+        </select>
+        <small>Lọc theo tâm của từng vùng AI tìm được.</small>
       </label>
 
       <div class="tool-group">

@@ -39,6 +39,7 @@
   <link rel="stylesheet" href="/acceptance.css">
   <link rel="stylesheet" href="/styles/components/toggles.css">
   <link rel="stylesheet" href="/styles/settings-unified.css">
+  <link rel="stylesheet" href="/styles/clothing-preview.css">
 </head>
 
 <body>
@@ -79,8 +80,8 @@
     </aside>
     <aside class="panel controls settings-panel">
       <div class="panel-heading"><div><p class="eyebrow">THIẾT LẬP</p><h2>Chỉnh sửa ảnh</h2></div><div class="panel-heading-actions"><button id="resetEditorButton" title="Khôi phục các thiết lập của phiên hiện tại" disabled>↻ Đặt lại</button><span class="panel-badge">Tự lưu</span></div></div>
-      <div class="experience-switch" role="group" aria-label="Mức độ thiết lập"><button id="simpleExperienceButton" class="active" type="button" aria-pressed="true">Đơn giản</button><button id="expertExperienceButton" type="button" aria-pressed="false">Chuyên gia</button></div>
-      <p id="experienceHint" class="simple-help">Chỉ hiển thị những lựa chọn cần thiết để tạo kết quả.</p>
+      <div class="experience-switch" role="group" aria-label="Mức độ thiết lập"><button id="simpleExperienceButton" class="active" type="button" aria-pressed="true">Cơ bản</button><button id="expertExperienceButton" type="button" aria-pressed="false">Nâng cao</button></div>
+      <p id="experienceHint" class="simple-help">Chọn ảnh và mô tả yêu cầu. Các thiết lập nâng cao đã lưu vẫn được áp dụng.</p>
       <label>Nguồn ảnh
         <select id="imageSelect"></select>
       </label>
@@ -92,13 +93,91 @@
 
       <label>Nhãn vùng
         <select id="labelSelect">
-          <option value="full_body">Trang phục</option>
-          <option value="upper_body">Áo / thân trên</option>
-          <option value="lower_body">Quần / váy</option>
-          <option value="accessory">Phụ kiện</option>
-          <option value="shoes">Giày dép</option>
-          <option value="custom">Tùy chỉnh</option>
+          <optgroup label="Chọn tổng thể">
+            <option value="full_body" data-scope="full_body" data-classes="shirt, jacket, trousers, skirt, dress">Toàn bộ trang phục</option>
+            <option value="upper_body" data-scope="upper_body" data-classes="shirt, blazer, jacket, sweater">Tất cả các lớp áo</option>
+            <option value="lower_body" data-scope="lower_body" data-classes="trousers, shorts, skirt">Tất cả quần và váy</option>
+          </optgroup>
+          <optgroup label="Theo lớp áo" data-preset="shirt">
+            <option value="outer_top" data-classes="jacket, blazer, coat, cardigan, outerwear">Áo ngoài</option>
+            <option value="inner_top" data-classes="inner shirt, top under jacket, camisole, undershirt">Áo trong</option>
+            <option value="bra" data-classes="bra, bralette, sports bra">Áo lót</option>
+          </optgroup>
+          <optgroup label="Theo kiểu áo" data-preset="shirt">
+            <option value="jacket" data-classes="jacket, coat">Áo khoác</option>
+            <option value="blazer" data-classes="blazer, suit jacket">Áo blazer</option>
+            <option value="shirt" data-classes="button-up shirt, blouse">Áo sơ mi</option>
+            <option value="tshirt" data-classes="t-shirt">Áo thun</option>
+            <option value="polo" data-classes="polo shirt">Áo polo</option>
+            <option value="sweater" data-classes="sweater, knitted pullover">Áo len</option>
+            <option value="hoodie" data-classes="hoodie, hooded sweatshirt">Áo hoodie</option>
+            <option value="vest" data-classes="waistcoat, vest">Áo gile</option>
+            <option value="tank_top" data-classes="tank top, sleeveless shirt">Áo ba lỗ</option>
+            <option value="camisole" data-classes="camisole, spaghetti strap top">Áo hai dây</option>
+            <option value="crop_top" data-classes="crop top">Áo croptop</option>
+          </optgroup>
+          <optgroup label="Quần" data-preset="pants">
+            <option value="trousers" data-classes="trousers">Quần dài</option>
+            <option value="formal_pants" data-classes="tailored trousers">Quần âu</option>
+            <option value="jeans" data-classes="jeans">Quần jean</option>
+            <option value="shorts" data-classes="shorts">Quần short</option>
+            <option value="capri" data-classes="capri pants">Quần lửng</option>
+            <option value="wide_pants" data-classes="wide leg pants">Quần ống rộng</option>
+            <option value="leggings" data-classes="leggings">Quần legging</option>
+            <option value="joggers" data-classes="jogger pants">Quần jogger</option>
+            <option value="cargo_pants" data-classes="cargo pants">Quần túi hộp</option>
+            <option value="sweatpants" data-classes="sweatpants">Quần thể thao</option>
+            <option value="underpants" data-classes="underpants, briefs, panties">Quần lót</option>
+          </optgroup>
+          <optgroup label="Chân váy" data-preset="pants">
+            <option value="skirt" data-classes="skirt">Chân váy</option>
+            <option value="mini_skirt" data-classes="mini skirt">Chân váy ngắn</option>
+            <option value="midi_skirt" data-classes="midi skirt">Chân váy midi</option>
+            <option value="maxi_skirt" data-classes="long skirt">Chân váy dài</option>
+            <option value="a_line_skirt" data-classes="a-line skirt">Chân váy chữ A</option>
+            <option value="pleated_skirt" data-classes="pleated skirt">Chân váy xếp ly</option>
+            <option value="pencil_skirt" data-classes="pencil skirt">Chân váy bút chì</option>
+            <option value="skort" data-classes="skort">Quần giả váy</option>
+          </optgroup>
+          <optgroup label="Váy liền / đầm" data-preset="outfit">
+            <option value="dress" data-classes="dress">Váy liền</option>
+            <option value="mini_dress" data-classes="mini dress">Đầm ngắn</option>
+            <option value="maxi_dress" data-classes="maxi dress">Đầm dài</option>
+            <option value="evening_gown" data-classes="evening gown">Đầm dạ hội</option>
+            <option value="slip_dress" data-classes="slip dress">Đầm hai dây</option>
+          </optgroup>
+          <optgroup label="Phụ kiện">
+            <option value="accessory" data-preset="custom" data-classes="glasses, hat, jewelry, handbag">Tất cả phụ kiện</option>
+            <option value="glasses" data-classes="glasses">Kính</option>
+            <option value="hat" data-classes="hat">Mũ</option>
+            <option value="jewelry" data-classes="necklace, jewelry">Trang sức</option>
+            <option value="bag" data-classes="handbag, bag">Túi</option>
+          </optgroup>
+          <optgroup label="Giày dép">
+            <option value="shoes" data-classes="shoes, sandals">Giày dép</option>
+          </optgroup>
+          <optgroup label="Vật thể và môi trường" data-preset="custom">
+            <option value="bystander" data-classes="person">Người thừa</option>
+            <option value="wire" data-classes="wire, cable">Dây điện, dây cáp</option>
+            <option value="tableware" data-classes="bottle, cup, glass">Đồ vật trên bàn</option>
+            <option value="furniture" data-classes="chair, table, cabinet">Nội thất</option>
+            <option value="outdoor" data-classes="car, traffic sign, trash can">Vật thể ngoài trời</option>
+            <option value="lettering" data-classes="text">Chữ thừa</option>
+            <option value="debris" data-classes="litter, debris">Rác, vật nhỏ</option>
+          </optgroup>
+          <optgroup label="Khác">
+            <option value="mannequin" data-classes="mannequin">Ma-nơ-canh</option>
+            <option value="custom">Tùy chỉnh</option>
+          </optgroup>
         </select>
+      </label>
+      <label hidden>Vị trí trang phục
+        <select id="garmentSide">
+          <option value="all">Toàn ảnh</option>
+          <option value="left">Nửa trái ảnh</option>
+          <option value="right">Nửa phải ảnh</option>
+        </select>
+        <small>Lọc theo tâm của từng vùng AI tìm được.</small>
       </label>
 
       <div class="tool-group">
@@ -163,7 +242,7 @@
         </label>
         <details id="promptBuilder" class="prompt-builder">
           <summary><span>✦ Trợ lý mô tả ảnh</span><small>Ý tưởng, ảnh tham khảo và Prompt Builder</small></summary>
-          <div class="prompt-builder-toolbar"><label>Nội dung preset<select id="promptBuilderPresetVersion"><option value="quality-v2">Bản mở rộng · đang kiểm chứng</option><option value="quality-v1">Bản gốc</option></select></label><label>Preset<select id="promptBuilderPreset"><option value="">Tự thiết lập</option><option value="portrait">Chân dung</option><option value="product">Sản phẩm</option><option value="cinematic">Điện ảnh</option><option value="illustration">Minh họa</option><option value="architecture">Kiến trúc</option></select></label><button id="promptBuilderAi" type="button">AI hoàn thiện</button></div>
+          <div class="prompt-builder-toolbar"><label>Nội dung preset<select id="promptBuilderPresetVersion"><option value="quality-v3">V3 · đang kiểm chứng</option><option value="quality-v2">V2 · bản mở rộng</option><option value="quality-v1">Bản gốc</option></select></label><label>Preset<select id="promptBuilderPreset"><option value="">Tự thiết lập</option><option value="portrait">Chân dung</option><option value="product">Sản phẩm</option><option value="cinematic">Điện ảnh</option><option value="illustration">Minh họa</option><option value="architecture">Kiến trúc</option></select></label><button id="promptBuilderAi" type="button">AI hoàn thiện</button></div>
           <section class="prompt-reference"><label>Ảnh tham khảo · tối đa 4<input id="promptReferenceImage" type="file" multiple accept="image/png,image/jpeg,image/webp"></label><label>Chế độ<select id="promptReferenceMode"><option value="faithful description">Mô tả trung thực</option><option value="style only, replace the subject">Học phong cách</option><option value="creative variation preserving key visual traits">Tạo biến thể</option></select></label><div id="promptReferenceList" class="prompt-reference-list"></div><button id="promptBuilderAnalyzeImage" type="button" disabled>Phân tích ảnh thành prompt</button></section>
           <div class="prompt-blocks">
             <label>Chủ thể <span><input id="promptLock-subject" type="checkbox"> Khóa</span><textarea id="promptBlock-subject" rows="2" aria-description="Nhân vật, sản phẩm hoặc đối tượng chính"></textarea></label>
@@ -189,14 +268,15 @@
         <fieldset class="text-quality-options"><legend>Chất lượng</legend><div id="textToImagePreset" class="button-row" role="group" aria-label="Chất lượng tạo ảnh"><button type="button" data-text-quality="fast" aria-pressed="false">Nhanh</button><button type="button" data-text-quality="balanced" aria-pressed="true" class="active">Cân bằng</button><button type="button" data-text-quality="quality" aria-pressed="false">Chi tiết</button></div><small id="textToImagePresetHint">Cân bằng phù hợp cho phần lớn lượt tạo.</small></fieldset>
         <details class="advanced-panel"><summary>Thiết lập nâng cao</summary>
         <div class="compact-grid">
-          <label class="seed-field">Seed<div class="seed-control"><select id="chromaSeedMode" aria-label="Chế độ seed"><option value="default">Seed cố định 433</option><option value="random" selected>Ngẫu nhiên mỗi lượt</option><option value="custom">Tùy chỉnh</option></select><div><input id="chromaSeed" type="number" min="0" max="2147483647" value="433" data-default-seed="433"><button id="chromaSeedRandom" type="button" title="Tạo seed tùy chỉnh ngẫu nhiên" aria-label="Tạo seed tùy chỉnh ngẫu nhiên">🎲</button><button id="chromaSeedReset" type="button" title="Đặt lại seed mặc định" aria-label="Đặt lại seed mặc định">↺</button></div></div></label>
+          <label class="seed-field">Seed<div class="seed-control"><select id="chromaSeedMode" aria-label="Chế độ seed"><option value="default">Mặc định (433)</option><option value="random" selected>Ngẫu nhiên mỗi lượt</option><option value="custom">Tùy chỉnh</option></select><div><input id="chromaSeed" type="number" min="0" max="2147483647" value="433" data-default-seed="433"><button id="chromaSeedRandom" type="button" title="Tạo seed tùy chỉnh ngẫu nhiên" aria-label="Tạo seed tùy chỉnh ngẫu nhiên">🎲</button><button id="chromaSeedReset" type="button" title="Đặt lại seed mặc định" aria-label="Đặt lại seed mặc định">↺</button></div></div></label>
           <label class="variant-count-field">Số phương án<select id="chromaCount"><option>1</option><option selected>2</option><option>4</option></select></label>
           <label>Độ phân giải AI<select id="chromaSize"><option value="512">512 px tương đương</option><option value="640">640 px tương đương</option><option value="768" selected>768 px tương đương</option><option value="1024">1024 px tương đương</option></select></label>
           <label>Số bước<input id="chromaQuality" type="number" min="4" max="50" value="30"></label>
         </div>
         </details>
         <label>Mức bám mô tả<input id="chromaGuidance" type="number" min="1" max="8" step="0.1" value="4.5"></label>
-        <label id="chromaSlgLabel" hidden><input id="chromaSlg" type="checkbox"> Hỗ trợ cấu trúc cơ thể</label>
+        <label id="chromaSlgLabel" hidden><input id="chromaSlg" type="checkbox"> Hỗ trợ hình học SD 3.5 (SLG)</label>
+        <label id="geometryGuardLabel" hidden><input id="geometryGuard" type="checkbox" checked> Kiểm tra vật thể SD 3.5. Nếu nghi lỗi, nới khung và đổi seed tối đa 2 lần. Có thể mất gấp 3 thời gian.</label>
         <section id="newImageComposition" class="new-image-composition">
           <label class="new-image-framing">Khung hình<select id="chromaFraming"><option value="as-described">Theo mô tả</option><option value="full-body-hands">Toàn thân, thấy rõ bàn tay</option></select><small>Thêm hướng dẫn bố cục khi chọn toàn thân. Xem nội dung gửi vào model ở phần kiểm tra.</small></label>
           <label>Tỷ lệ ảnh<select id="chromaAspect"><option>1:1</option><option>4:5</option><option>2:3</option><option>3:2</option><option>16:9</option><option>9:16</option></select></label>
@@ -232,10 +312,25 @@
         </div>
         <div class="model-filters">
           <input id="modelInventorySearch" type="search">
-          <select id="modelInventoryStatus"><option value="all">Mọi trạng thái tải</option><option value="downloaded">Đã tải</option><option value="waiting">Chưa tải</option></select>
-          <select id="modelInventoryKind"><option value="all">Mọi chức năng</option><option value="llm">Trợ lý LLM</option><option value="text-to-image">Tạo ảnh từ mô tả</option><option value="inpaint">Inpainting</option><option value="dependency">Model phụ thuộc</option><option value="tryon">Try-on</option><option value="segmentation">Phân đoạn</option><option value="background-removal">Tách nền</option><option value="vision">Hiểu ảnh</option><option value="adapter">Adapter</option><option value="controlnet">ControlNet</option><option value="detection">Detection</option></select>
-          <select id="modelInventoryArchitecture"><option value="all">Mọi kiến trúc</option><option value="sd35">SD3 / SD3.5</option><option value="sdxl">SDXL</option><option value="sd15">SD1.5</option><option value="flux">FLUX</option><option value="transformer">Vision Transformer</option></select>
-          <select id="modelInventoryCompatibility"><option value="all">Mọi mức tương thích</option><option value="ready">Dùng ngay</option><option value="dependency">Cần model nền</option><option value="integration">Cần tích hợp</option><option value="restricted">Cần xử lý giấy phép</option></select>
+          <select id="modelInventoryStatus" aria-label="Trạng thái tải"><option value="all">Mọi trạng thái tải</option><option value="downloaded">Đã tải</option><option value="waiting">Chưa tải</option></select>
+          <select id="modelInventoryKind" aria-label="Loại model"><option value="all">Mọi loại model</option><option value="text-to-image">Tạo ảnh từ mô tả</option>
+<option value="inpaint">Inpainting</option>
+<option value="tryon">Try-on</option>
+<option value="segmentation">Phân đoạn</option>
+<option value="pose">Pose</option>
+<option value="checkpoint">Checkpoint</option>
+<option value="adapter">Adapter / LoRA</option>
+<option value="controlnet">ControlNet</option>
+<option value="vae">VAE</option>
+<option value="custom">Khác</option><option value="llm">Trợ lý LLM</option><option value="dependency">Model phụ thuộc</option><option value="background-removal">Tách nền</option><option value="vision">Hiểu ảnh</option><option value="detection">Detection</option></select>
+          <select id="modelInventoryArchitecture" aria-label="Kiến trúc model"><option value="all">Mọi kiến trúc</option><option value="flux">FLUX</option>
+<option value="flux2">FLUX.2</option>
+<option value="sd3">SD3</option>
+<option value="sd35">SD3.5</option>
+<option value="sdxl">SDXL</option>
+<option value="sd15">SD1.5</option>
+<option value="sd2">SD2</option><option value="transformer">Vision Transformer</option></select>
+          <select id="modelInventoryCompatibility" aria-label="Mức tương thích"><option value="all">Mọi mức tương thích</option><option value="ready">Dùng ngay</option><option value="dependency">Cần model nền</option><option value="integration">Cần tích hợp</option><option value="restricted">Giấy phép hạn chế</option></select>
           <select id="modelInventorySort" aria-label="Sắp xếp thư viện model"><option value="status">Sẵn sàng trước</option><option value="name-asc">Tên A–Z</option><option value="name-desc">Tên Z–A</option><option value="newest">Mới bổ sung nhất</option><option value="size-asc">Dung lượng nhỏ → lớn</option><option value="size-desc">Dung lượng lớn → nhỏ</option><option value="vram-asc">VRAM thấp → cao</option><option value="downloaded">Đã tải trước</option><option value="architecture">Theo kiến trúc</option><option value="kind">Theo chức năng</option></select>
           <button id="resetModelInventoryView" type="button">Đặt lại lọc &amp; sắp xếp</button>
         </div>
@@ -254,7 +349,7 @@
         <div id="registeredModelSummary" class="registered-model-summary">Đang kiểm tra model…</div>
         <div class="registered-model-filters">
           <input id="registeredModelSearch" type="search">
-          <select id="registeredModelStatus"><option value="all">Mọi trạng thái</option><option value="active">Đang dùng</option><option value="ready">Sẵn sàng</option><option value="attention">Cần xử lý</option><option value="quarantine">Cách ly</option></select>
+          <select id="registeredModelStatus" aria-label="Trạng thái model đã đăng ký"><option value="all">Mọi trạng thái</option><option value="active">Đang dùng</option><option value="ready">Sẵn sàng</option><option value="attention">Cần xử lý</option><option value="quarantine">Cách ly</option></select>
           <select id="registeredModelSort" aria-label="Sắp xếp model đã đăng ký"><option value="active">Đang dùng trước</option><option value="attention">Cần xử lý trước</option><option value="name-asc">Tên A–Z</option><option value="name-desc">Tên Z–A</option><option value="newest">Mới đăng ký nhất</option><option value="size-asc">Dung lượng nhỏ → lớn</option><option value="size-desc">Dung lượng lớn → nhỏ</option><option value="kind">Theo loại model</option><option value="path">Theo đường dẫn</option><option value="quarantine">Cách ly trước</option></select>
           <button id="resetRegisteredModelView" type="button">Đặt lại lọc &amp; sắp xếp</button>
         </div>
@@ -269,9 +364,27 @@
           <div id="modelUrlPreview" class="model-url-preview" hidden></div>
           <label>ID nội bộ<input id="urlModelId"></label>
           <label>Tên hiển thị<input id="urlModelName"></label>
-          <label>Loại<select id="urlModelKind"><option value="text-to-image">Tạo ảnh từ mô tả</option><option value="inpaint">Inpainting</option><option value="checkpoint">Checkpoint</option><option value="adapter">Adapter / LoRA</option><option value="controlnet">ControlNet</option><option value="vae">VAE</option><option value="custom">Khác</option></select></label>
-          <label>Kiến trúc<select id="urlModelArchitecture"><option value="auto">Tự nhận diện</option><option value="sd35">SD3 / SD3.5</option><option value="sdxl">SDXL</option><option value="sd15">SD1.5</option><option value="sd2">SD2</option></select></label>
-          <label>Bộ mã hóa prompt<select id="urlModelTextEncoder"><option value="t5">T5</option><option value="qwen">Qwen</option><option value="none">Không dùng prompt</option><option value="unknown">Chưa xác định</option></select></label>
+          <label>Loại<select id="urlModelKind"><option value="text-to-image">Tạo ảnh từ mô tả</option>
+<option value="inpaint">Inpainting</option>
+<option value="tryon">Try-on</option>
+<option value="segmentation">Phân đoạn</option>
+<option value="pose">Pose</option>
+<option value="checkpoint">Checkpoint</option>
+<option value="adapter">Adapter / LoRA</option>
+<option value="controlnet">ControlNet</option>
+<option value="vae">VAE</option>
+<option value="custom">Khác</option></select></label>
+          <label>Kiến trúc<select id="urlModelArchitecture"><option value="auto">Tự nhận diện</option><option value="flux">FLUX</option>
+<option value="flux2">FLUX.2</option>
+<option value="sd3">SD3</option>
+<option value="sd35">SD3.5</option>
+<option value="sdxl">SDXL</option>
+<option value="sd15">SD1.5</option>
+<option value="sd2">SD2</option></select></label>
+          <label>Bộ mã hóa prompt<select id="urlModelTextEncoder"><option value="t5">T5</option>
+<option value="qwen">Qwen</option>
+<option value="none">Không dùng prompt</option>
+<option value="unknown">Chưa xác định</option></select></label>
           <label class="url-wide">Thư mục cài đặt<input id="urlModelTarget"></label>
           <label class="check-row"><input id="urlModelAutoConvert" type="checkbox"> Đánh dấu chuyển đổi sang Diffusers khi cần</label>
           <label class="check-row"><input id="urlModelLicenseAccepted" type="checkbox"> Tôi đã đọc và chấp nhận giấy phép model</label>
@@ -280,9 +393,27 @@
         <h3>Đăng ký model đã có trên máy</h3>
         <label>ID model<input id="modelId"></label>
         <label>Tên model<input id="modelName"></label>
-        <label>Loại<select id="modelKind"><option value="text-to-image">Tạo ảnh từ mô tả</option><option value="inpaint">Inpainting</option><option value="tryon">Try-on</option><option value="segmentation">Phân đoạn</option><option value="pose">Pose</option><option value="vae">VAE</option><option value="custom">Khác</option></select></label>
-        <label>Kiến trúc<select id="modelArchitecture"><option value="auto">Tự nhận diện</option><option value="flux">FLUX</option><option value="flux2">FLUX.2</option><option value="sd35">SD3 / SD3.5</option><option value="sdxl">SDXL</option><option value="sd15">SD1.5</option><option value="sd2">SD2</option></select></label>
-        <label>Bộ mã hóa prompt<select id="modelTextEncoder"><option value="t5">T5</option><option value="qwen">Qwen</option><option value="none">Không dùng prompt</option><option value="unknown">Chưa xác định</option></select></label>
+        <label>Loại<select id="modelKind"><option value="text-to-image">Tạo ảnh từ mô tả</option>
+<option value="inpaint">Inpainting</option>
+<option value="tryon">Try-on</option>
+<option value="segmentation">Phân đoạn</option>
+<option value="pose">Pose</option>
+<option value="checkpoint">Checkpoint</option>
+<option value="adapter">Adapter / LoRA</option>
+<option value="controlnet">ControlNet</option>
+<option value="vae">VAE</option>
+<option value="custom">Khác</option></select></label>
+        <label>Kiến trúc<select id="modelArchitecture"><option value="auto">Tự nhận diện</option><option value="flux">FLUX</option>
+<option value="flux2">FLUX.2</option>
+<option value="sd3">SD3</option>
+<option value="sd35">SD3.5</option>
+<option value="sdxl">SDXL</option>
+<option value="sd15">SD1.5</option>
+<option value="sd2">SD2</option></select></label>
+        <label>Bộ mã hóa prompt<select id="modelTextEncoder"><option value="t5">T5</option>
+<option value="qwen">Qwen</option>
+<option value="none">Không dùng prompt</option>
+<option value="unknown">Chưa xác định</option></select></label>
         <label>Đường dẫn nội bộ hoặc tuyệt đối<input id="modelPath"></label>
         <label>Khóa cấu hình<input id="modelConfigKey"></label>
         <label>Giấy phép<input id="modelLicense"></label>
@@ -320,7 +451,7 @@
         <small>Tắt để cho phép sửa dải mép bên trong ảnh gốc. Khi bật sửa đường nối, độ rộng do “Dải sửa đường nối” quyết định; vùng giữa ảnh và vùng bảo vệ vẫn giữ nguyên.</small>
         <div class="outpaint-fields">
           <label>Dải hòa trộn (px)<input id="outpaintOverlap" type="number" min="0" max="128" value="16"></label>
-          <label>Phương án<select id="outpaintCount"><option>1</option><option>2</option><option>4</option></select></label>
+          <label>Số phương án<select id="outpaintCount"><option>1</option><option>2</option><option>4</option></select></label>
           <label>Seed<input id="outpaintSeed" type="number" min="0" max="2147483647" value="42"></label>
           <label>Số bước<input id="outpaintSteps" type="number" min="4" max="80" value="30"></label>
           <label>Guidance<input id="outpaintGuidance" type="number" min="1" max="30" step="0.5" value="5"></label>
@@ -344,6 +475,66 @@
       <!-- Xóa vật thể -->
       <details class="inpaint-panel studio-task-panel" id="studioInpaintPanel" open>
         <summary>Xóa vật thể</summary>
+        <fieldset id="removalTools">
+          <legend>1 · Chọn vật thể</legend>
+          <div class="button-row">
+            <button type="button" id="smartPick" aria-pressed="false">Nhấp để chọn</button>
+            <button type="button" id="boxPick" aria-pressed="false">Khoanh vùng</button>
+            <button type="button" id="searchPick">Tìm theo tên</button>
+          </div>
+          <small>Nhấp để thay vùng, Shift để thêm, Alt để bớt. Đỏ là vùng xóa, xanh là vùng giữ nguyên. Rê chuột lên kết quả nhận diện để xem trước. Giữ Space để xem ảnh gốc.</small>
+          <div class="button-row">
+            <button type="button" id="saveSelection">Lưu thành lớp</button>
+            <button type="button" id="refineSelection">Làm sạch vùng</button>
+          </div>
+          <button type="button" id="inspectSelection">Kiểm tra vùng giao và ngữ cảnh</button>
+          <div id="removalLayers"></div>
+          <small id="layerHint" role="status">Lưu vùng tô để dùng lại trên ảnh này.</small>
+          <label>Bảo vệ bằng nhận diện<select id="protectKind">
+            <option value="face">Khuôn mặt</option><option value="hand">Bàn tay</option>
+            <option value="hair">Tóc</option><option value="person">Người</option>
+            <option value="clothing">Trang phục</option><option value="text, logo">Chữ và logo</option>
+          </select></label>
+          <button type="button" id="findProtection">Tìm vùng cần giữ</button>
+        </fieldset>
+        <fieldset id="surfaceTools">
+          <legend>2 · Phục hồi nền</legend>
+          <label>Phương pháp<select id="removalEngine">
+            <option value="locked">Giữ model đã chọn</option>
+            <option value="auto">Tự động · CPU hoặc model</option>
+            <option value="local">OpenCV · CPU</option>
+          </select></label>
+          <label id="powerPaintModeField" hidden>Chế độ PowerPaint
+            <select id="powerPaintMode">
+              <option value="standard">Xóa nâng cao</option>
+              <option value="size">Tự động · Big-LaMa nếu vùng chọn ≤ 5%</option>
+              <option value="edges">Hai lượt · Big-LaMa rồi PowerPaint sửa biên</option>
+            </select>
+          </label>
+          <small id="removalRouteHint" aria-live="polite"></small>
+          <label>Bề mặt<select id="removalSurface">
+            <option value="auto">Tự động</option><option value="fine">Vật nhỏ, dây mảnh</option>
+            <option value="geometry">Kiến trúc, đường thẳng</option><option value="fabric">Vải, hoa văn</option>
+            <option value="table">Mặt bàn</option><option value="scene">Phong cảnh</option>
+          </select></label>
+          <small>Phần bị che khuất được AI ước đoán. Kiểm tra vùng ghép trước khi lưu.</small>
+          <button type="button" id="mirrorPick">Gợi ý phản chiếu phía dưới</button>
+        </fieldset>
+        <details class="advanced-panel" id="removalArchive">
+          <summary>Lịch sử xóa và ảnh yêu thích</summary>
+          <label><input type="checkbox" id="removalStars">Chỉ ảnh yêu thích</label>
+          <div id="removalVersions"></div>
+        </details>
+        <details id="removalBudget" class="advanced-panel">
+          <summary>Tài nguyên và thử lại</summary>
+          <label>Giới hạn thử lại<select id="removalRetries"><option value="0">Tắt</option><option value="1" selected>1 lượt</option><option value="2">2 lượt</option></select></label>
+          <label><input type="checkbox" id="adaptiveRetry">Cho phép đổi ngữ cảnh và vùng tạo ảnh theo lỗi</label>
+          <small>Giữ nguyên vùng ghép, prompt đã xác nhận và model. Mặc định chỉ đổi seed.</small>
+          <label><input type="checkbox" id="adaptiveMemory">Giảm độ phân giải AI khi VRAM thấp</label>
+          <label><input type="checkbox" id="strictRegion">Chỉ ghép trong vùng tô, không nới viền hoặc sửa bóng ngoài vùng</label>
+          <label><input type="checkbox" id="tileRemoval">Chia vùng lớn có ngữ cảnh chồng lấn</label>
+          <small>Tối đa 16 ô mỗi phương án. Có thể mất thêm thời gian hoặc xuất hiện đường nối.</small>
+        </details>
         <label class="inpaint-model-field">Model Inpainting<select id="inpaintModelSelect"><option value="">Đang tải model…</option></select><small id="inpaintModelHint">Chỉ hiển thị model đã đăng ký và sẵn sàng.</small></label>
         <details class="lora-panel studio-lora-panel" id="studioLoraPanel">
           <summary id="loraPanelTitle">LoRA theo model Inpainting</summary>
@@ -372,24 +563,15 @@
         <div class="studio-prompt-group inpaint-target-group" role="group" aria-label="Đối tượng cần xóa">
         <strong>Vật thể cần xóa</strong>
         <label>Loại vật thể
-          <select id="accessoryPreset">
-			<option value="outfit">Trang phục</option>
-			<option value="shirt">Áo / thân trên</option>
-			<option value="pants">Quần / váy</option>
-			<option value="glasses">Kính</option>
-            <option value="hat">Mũ</option>
-            <option value="jewelry">Trang sức</option>
-            <option value="bag">Túi</option>
-            <option value="shoes">Giày</option>
-            <option value="mannequin">Ma-nơ-canh</option>
-            <option value="custom">Tùy chỉnh</option>
-          </select>
+          <select id="accessoryPreset"><option value="outfit">Toàn bộ trang phục</option></select>
         </label>
-        <label>Mô tả kết quả mong muốn <small>Không bắt buộc</small>
-          <textarea id="inpaintPrompt" rows="3"></textarea>
-          <small>Mô tả nền hoặc bề mặt cần phục hồi. Hãy chọn cả bóng đổ, phản chiếu hoặc dây nối nếu muốn xóa chúng.</small>
+        <label>Mô tả yêu cầu xóa <small>Không bắt buộc</small>
+          <textarea id="inpaintPrompt" rows="3" maxlength="16000"></textarea>
+          <small>Mô tả này được tự động đặt trước hướng dẫn lấp vùng. Bạn có thể sửa toàn bộ prompt trước khi xác nhận.</small>
           <span class="llm-assist-row"><button id="suggestInpaintPromptButton" type="button" class="llm-assist-button">✦ Gợi ý bằng AI</button><small id="inpaintPromptAssistStatus">Phân tích ảnh và mask hiện tại.</small></span>
         </label>
+        <button id="saveInpaintPrompt" type="button" disabled>Lưu hướng dẫn</button>
+        <small id="inpaintPromptStatus" role="status">Đang tải hướng dẫn…</small>
         <label>Tên vật thể để kiểm tra (tùy chọn)
           <input id="inpaintObjectLabel" maxlength="160">
           <small>Dùng tên tiếng Anh khi chọn Tùy chỉnh. Không nhận diện được vật thể trong ảnh gốc thì kết quả cần kiểm tra trực quan.</small>
@@ -400,28 +582,95 @@
         <label>Cách lấp vùng xóa
           <select id="inpaintFillMode">
             <option value="background" selected>Phục hồi nền</option>
+            <option value="restore_person" hidden disabled>Khôi phục vùng người · Giữ trang phục</option>
             <option value="base_layer">Tiếp tục bề mặt / lớp nền</option>
             <option value="reconstruct_body">Tái tạo vùng người</option>
           </select>
           <small id="inpaintFillModeHint">Khôi phục nội dung xung quanh vào vùng đã chọn.</small>
         </label>
+        <div id="clothingPreviewTools" hidden>
+          <button type="button" id="clothingPreviewOpen">Xem và chỉnh vùng bảo vệ trang phục</button>
+          <small id="clothingPreviewStatus" role="status">Tự động bảo vệ trang phục</small>
+        </div>
         <div class="studio-result-instructions">
           <label>Hướng dẫn cho kết quả đã chọn<textarea id="inpaintFillModePrompt" rows="5" maxlength="16000" disabled></textarea></label>
-          <small>Chỉ mô tả phần thay thế. Hệ thống tự bổ sung yêu cầu giữ danh tính, tư thế, ánh sáng và vùng ngoài mask.</small>
+          <small>Nhập đầy đủ hướng dẫn. Hệ thống dùng nguyên văn prompt và negative prompt bạn xác nhận.</small>
           <button id="saveInpaintFillModePrompt" type="button" disabled>Lưu hướng dẫn</button>
           <small id="inpaintFillModePromptStatus" role="status">Đang tải hướng dẫn…</small>
+          <label>Hướng dẫn bảo toàn hình ảnh tự động
+            <textarea id="inpaintPreservationPrompt" rows="3" maxlength="16000">Edit only the mask. Preserve expression, pose and all unmasked pixels.</textarea>
+            <small>Nội dung này được ghép vào cuối prompt trước khi xác nhận. Để trống nếu muốn bỏ qua.</small>
+          </label>
+          <button id="saveInpaintPreservationPrompt" type="button" disabled>Lưu hướng dẫn</button>
+          <small id="inpaintPreservationPromptStatus" role="status">Đang tải hướng dẫn…</small>
         </div>
         </div>
         <div class="studio-prompt-group" role="group" aria-label="Điều cần tránh">
         <label>Điều cần tránh
-          <textarea id="inpaintNegativePrompt" rows="3"></textarea>
+          <textarea id="inpaintNegativePrompt" rows="3" maxlength="16000"></textarea>
           <small id="inpaintNegativeHint">Các chi tiết cần tránh khi phục hồi vùng chọn.</small>
         </label>
+        <button id="saveInpaintNegativePrompt" type="button" disabled>Lưu hướng dẫn</button>
+        <small id="inpaintNegativePromptStatus" role="status">Đang tải hướng dẫn…</small>
         </div>
+        <fieldset>
+          <legend>Đổi màu trang phục</legend>
+          <small>Tô phần vải cần đổi màu. Dùng Giữ nguyên cho các chi tiết cần giữ lại.</small>
+          <label>Hiệu ứng
+            <select id="fabricEffect">
+              <option value="fabric">Đổi màu trang phục</option>
+              <option value="tone">Đồng màu da tay, chân (thử nghiệm)</option>
+              <option value="smooth">Đồng màu da và làm mịn (thử nghiệm)</option>
+            </select>
+          </label>
+          <div id="fabricBodyHint" hidden><small>Dùng cho tay áo hoặc ống quần. Tô sát phần da lộ ra hoặc hút màu từ tay, chân. Hiệu ứng giữ nguyên hình dáng trang phục.</small></div>
+          <div id="fabricSmoothBox" hidden>
+            <label>Độ mịn <output id="fabricSmoothValue">50%</output>
+              <input type="range" id="fabricSmooth" min="0" max="100" value="50">
+            </label>
+          </div>
+          <label>Nguồn màu
+            <select id="fabricMode">
+              <option value="auto">Tự động lấy màu sát vùng tô</option>
+              <option value="pick">Hút màu từ ảnh gốc</option>
+              <option value="custom">Bảng màu hoặc mã HEX</option>
+            </select>
+          </label>
+          <div id="fabricPicker" hidden></div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <input type="color" id="fabricColor" aria-label="Chọn màu" value="#587ba2" style="width:54px;height:38px;padding:2px">
+            <input type="text" id="fabricHex" aria-label="Mã HEX" maxlength="7" value="#587BA2" style="min-width:0;flex:1">
+          </div>
+          <label>Cường độ <output id="fabricPercent">100%</output>
+            <input id="fabricStrength" type="range" min="0" max="100" value="100">
+          </label>
+          <button id="tintInnerLayer" type="button">Xem trước màu trang phục</button>
+          <div id="tintInnerOutput" aria-live="polite"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Bảo toàn cấu trúc trang phục</legend>
+          <label><input id="garmentGuard" type="checkbox" checked>Tự động bảo vệ trang phục</label>
+          <div id="garmentOptions">
+            <label>Mức bảo toàn
+              <select id="garmentLevel">
+                <option value="light">Nhẹ</option>
+                <option value="balanced" selected>Cân bằng</option>
+                <option value="high">Cao</option>
+              </select>
+            </label>
+            <small>Mức Cân bằng tự tăng lên Cao khi phát hiện nét sát vùng tô. Chọn Nhẹ nếu muốn xóa sát mép vải.</small>
+            <label><input id="garmentSeams" type="checkbox" checked>Giữ đường may và nếp gấp</label>
+            <label><input id="garmentContours" type="checkbox" checked>Giữ đường viền cơ thể và trang phục</label>
+            <label><input id="garmentRepair" type="checkbox" checked>Tự động nối đường may bị lệch</label>
+            <label><input id="garmentProtectionPreview" type="checkbox">Hiển thị vùng bảo vệ và đường nối trong kết quả</label>
+          </div>
+        </fieldset>
         <div class="compact-grid">
-          <label class="seed-field">Seed<div class="seed-control"><select id="inpaintSeedMode" aria-label="Chế độ seed"><option value="default">Mặc định</option><option value="random">Ngẫu nhiên</option><option value="custom">Tùy chỉnh</option></select><div><input id="inpaintSeed" type="number" min="0" max="2147483647" value="42" data-default-seed="42"><button id="inpaintSeedRandom" type="button" title="Tạo seed tùy chỉnh ngẫu nhiên" aria-label="Tạo seed tùy chỉnh ngẫu nhiên">🎲</button><button id="inpaintSeedReset" type="button" title="Đặt lại seed mặc định" aria-label="Đặt lại seed mặc định">↺</button></div></div></label>
+          <label class="seed-field">Seed<div class="seed-control"><select id="inpaintSeedMode" aria-label="Chế độ seed"><option value="default">Mặc định (42)</option><option value="random">Ngẫu nhiên mỗi lượt</option><option value="custom">Tùy chỉnh</option></select><div><input id="inpaintSeed" type="number" min="0" max="2147483647" value="42" data-default-seed="42"><button id="inpaintSeedRandom" type="button" title="Tạo seed tùy chỉnh ngẫu nhiên" aria-label="Tạo seed tùy chỉnh ngẫu nhiên">🎲</button><button id="inpaintSeedReset" type="button" title="Đặt lại seed mặc định" aria-label="Đặt lại seed mặc định">↺</button></div></div></label>
           <label class="variant-count-field">Số phương án<select id="inpaintCount"><option selected>1</option><option>2</option><option>4</option></select></label>
           <label>Mở rộng mask tạo ảnh<input id="maskExpand" type="number" min="0" max="64" value="10"></label>
+          <label><input id="removeEdgeHalo" type="checkbox">Xóa viền vật thể trên nền (nới vùng xóa tối đa 32 px)</label>
+          <label><input id="removeContactShadow" type="checkbox">Xóa bóng và nối mép bàn (ngoài vùng chọn, tối đa 256 px phía dưới và 48 px phía trên mép bàn)</label>
           <label>Làm mềm biên ghép<input id="maskBlur" type="number" min="0" max="32" value="6"></label>
           <label>Số bước<input id="inpaintSteps" type="number" min="4" max="60" value="40"></label>
           <label>Strength<input id="inpaintStrength" type="number" min="0.2" max="1" step="0.05" value="0.65"></label>
@@ -433,7 +682,7 @@
           <summary>Chọn vùng và tinh chỉnh bằng AI</summary>
           <section class="ai-tool-group"><h4>Chọn vùng bằng AI</h4>
             <label>Đối tượng cần chọn<input id="yoloClasses"></label>
-            <small>Nhập tên tiếng Anh, cách nhau bằng dấu phẩy.</small>
+            <small>Nhập tên tiếng Việt thông dụng hoặc tiếng Anh, cách nhau bằng dấu phẩy. Ví dụ “túi đỏ bên trái”.</small>
             <label>Bộ nhận diện<select id="regionDetector"><option value="grounding-dino">Grounding DINO + SAM · theo hình vật thể</option><option value="florence-2">Florence-2 + SAM · theo hình vật thể</option><option value="yolo-world">YOLO-World + SAM · theo hình vật thể</option></select></label>
             <button id="regionDetectButton" type="button">Tìm đối tượng</button>
           </section>
@@ -444,7 +693,7 @@
             <button id="adetailerRefineButton" type="button" disabled>Tinh chỉnh các mặt đã chọn</button>
           </section>
           <section id="regionResults" class="ai-tool-group" hidden><h4>Đối tượng tìm được</h4><div id="regionChoices"></div>
-            <label>Áp dụng vùng chọn<select id="regionMergeMode"><option value="replace">Thay vùng hiện tại</option><option value="add">Thêm vào vùng hiện tại</option><option value="subtract">Trừ khỏi vùng hiện tại</option></select></label>
+            <label>Áp dụng vùng chọn<select id="regionMergeMode"><option value="replace">Thay vùng hiện tại</option><option value="add">Thêm vào vùng hiện tại</option><option value="subtract">Trừ khỏi vùng hiện tại</option><option value="protect" id="protectRegionOption">Giữ nguyên vùng này</option></select></label>
             <button id="applyRegionButton" type="button">Áp dụng vùng đã chọn</button>
           </section>
           <p id="regionProgress" role="status" aria-live="polite"></p>
@@ -459,6 +708,8 @@
         <label>Cách thay trang phục<select id="tryonInputMode"><option value="reference">Theo ảnh mẫu</option><option value="description">Theo mô tả</option></select></label>
         <div id="tryonDescriptionFields" class="tryon-description-main" hidden>
           <label>Model tạo trang phục<select id="tryonDescriptionModel" disabled><option value="">Đang kiểm tra model…</option></select></label>
+          <label><input type="checkbox" id="opaqueNavyInsert"> Thay lớp vải trơn bên trong bằng vải kín xanh navy</label>
+          <small>Tô riêng lớp vải bên trong. Tùy chọn này giữ nếp vải gốc và chỉ lấy chi tiết bề mặt từ model.</small>
           <label>Bạn muốn nhân vật mặc gì?<textarea id="tryonDescription" rows="4" maxlength="16000"></textarea></label>
           <label>Điều cần tránh<textarea id="tryonDescriptionNegative" rows="2" maxlength="16000"></textarea></label>
           <small id="descriptionNegativeHint"></small>
@@ -466,7 +717,7 @@
             <label>Số bước<input id="descriptionSteps" type="number" min="4" max="60" value="40"></label>
             <label>Mức bám mô tả<input id="descriptionGuidance" type="number" min="1" max="50" step="0.5" value="6"></label>
             <label>Mức thay đổi<input id="descriptionStrength" type="number" min="0.2" max="1" step="0.05" value="1"></label>
-            <label>Độ phân giải<select id="descriptionResolution"><option>512</option><option>768</option><option selected>1024</option></select></label>
+            <label>Độ phân giải AI (px)<select id="descriptionResolution"><option>512</option><option>768</option><option selected>1024</option></select></label>
           </div><small>Đổi model sẽ áp dụng thông số riêng của model đó. Có thể chỉnh lại trước khi tạo.</small></details>
           <small id="tryonDescriptionHint">Không cần ảnh mẫu. Tô vùng cần thay hoặc tạo vùng tự động theo loại. Với ma-nơ-canh và tùy chỉnh, hãy tô vùng thủ công.</small>
         </div>
@@ -511,7 +762,7 @@
           </div>
         </details>
         <div class="compact-grid">
-          <label class="seed-field">Seed<div class="seed-control"><select id="tryonSeedMode" aria-label="Chế độ seed"><option value="default">Mặc định</option><option value="random">Ngẫu nhiên</option><option value="custom">Tùy chỉnh</option></select><div><input id="tryonSeed" type="number" min="0" max="2147483647" value="42" data-default-seed="42"><button id="tryonSeedRandom" type="button" title="Tạo seed tùy chỉnh ngẫu nhiên" aria-label="Tạo seed tùy chỉnh ngẫu nhiên">🎲</button><button id="tryonSeedReset" type="button" title="Đặt lại seed mặc định" aria-label="Đặt lại seed mặc định">↺</button></div></div></label>
+          <label class="seed-field">Seed<div class="seed-control"><select id="tryonSeedMode" aria-label="Chế độ seed"><option value="default">Mặc định (42)</option><option value="random">Ngẫu nhiên mỗi lượt</option><option value="custom">Tùy chỉnh</option></select><div><input id="tryonSeed" type="number" min="0" max="2147483647" value="42" data-default-seed="42"><button id="tryonSeedRandom" type="button" title="Tạo seed tùy chỉnh ngẫu nhiên" aria-label="Tạo seed tùy chỉnh ngẫu nhiên">🎲</button><button id="tryonSeedReset" type="button" title="Đặt lại seed mặc định" aria-label="Đặt lại seed mặc định">↺</button></div></div></label>
           <label class="variant-count-field">Số phương án<select id="tryonCount"><option selected>1</option><option>2</option><option>4</option></select></label>
           <label>Số bước<input id="tryonSteps" type="number" min="10" max="60" value="35"></label>
           <label>Guidance<input id="tryonGuidance" type="number" min="0.5" max="7.5" step="0.5" value="2.5"></label>
@@ -704,7 +955,7 @@
           <label>Mục tiêu<select id="anatomyIntent"><option value="repair">Sửa lỗi giải phẫu</option><option value="restore">Khôi phục phần bị thiếu</option><option value="reshape">Điều chỉnh hình dáng nhẹ</option><option value="pose">Điều chỉnh tư thế bộ phận</option><option value="custom">Mô tả tùy chỉnh</option></select></label>
           <label>Mức kiểm tra<select id="anatomyMode"><option value="safe">An toàn</option><option value="balanced">Cân bằng</option><option value="strict" selected>Nghiêm ngặt</option></select></label>
           <label>Mô tả bổ sung<textarea id="anatomyPrompt" rows="2" maxlength="600"></textarea></label>
-          <label>Số phương án<select id="anatomyCount"><option value="1">1 phương án</option><option value="2" selected>2 phương án</option><option value="3">3 phương án</option><option value="4">4 phương án</option></select></label>
+          <label>Số phương án<select id="anatomyCount"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>
           <div class="button-row"><button id="anatomyPreview" type="button">1. Kiểm tra vùng sửa</button><button id="anatomyRun" class="primary" type="button" disabled>2. Tạo phương án</button></div>
           <img id="anatomyOverlay" alt="Vùng giải phẫu màu cam và vùng bảo vệ màu xanh" hidden>
           <p id="anatomyStatus" role="status" aria-live="polite"></p>
@@ -762,7 +1013,7 @@
           <label hidden>Kiểm tra giải phẫu<select id="characterAnatomyQuality"><option value="balanced">Cân bằng · tối đa 1 lượt sửa</option><option value="enhanced" selected>Ưu tiên giải phẫu · tối đa 2 lượt</option><option value="strict">Nghiêm ngặt · tối đa 3 lượt</option></select></label>
           <label>Seed<input id="characterSeed" type="number" min="0" max="2147483643" value="42"></label>
         </details>
-        <label>Số phương án<select id="characterCount"><option value="1">1 phương án</option><option value="2" selected>2 phương án</option><option value="3">3 phương án</option><option value="4">4 phương án</option></select></label>
+        <label>Số phương án<select id="characterCount"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>
         <section class="character-step-card character-review" aria-labelledby="characterReviewHeading"><div class="character-step-heading"><span>4</span><div><strong id="characterReviewHeading">Kiểm tra &amp; tạo</strong><small>Vùng cam sẽ được tạo lại; vùng xanh được bảo vệ.</small></div></div>
         <button id="characterPreview" type="button" class="primary">Xem trước vùng tác động</button>
         <img id="characterPlanImage" alt="Vùng màu cam sẽ được thay đổi cùng khung xương đích" hidden><p id="characterPlanStatus" role="status"></p>
@@ -827,6 +1078,15 @@
           </div>
           <aside class="studio-result-actions" aria-label="Hành động với kết quả">
             <div><p class="eyebrow">PHƯƠNG ÁN ĐANG XEM</p><h3 id="studioActionTitle">Kết quả chỉnh sửa</h3><p id="studioActionDescription">Chọn một phương án ở bên trái để xem chi tiết.</p></div>
+            <section id="removalReview" hidden>
+              <strong id="removalScore"></strong>
+              <small id="removalEvidence"></small>
+              <div id="removalMetrics"></div>
+              <small id="removalPerformance"></small>
+              <button id="removalCompare" type="button">So sánh và soi chi tiết</button>
+              <button id="removalStar" type="button">☆ Yêu thích</button>
+              <button id="removalRepair" type="button">Sửa riêng vùng nghi vấn</button>
+            </section>
             <div id="studioSelectionSummary" class="studio-selection-summary" aria-live="polite">
               <span id="studioSelectionState">CHƯA CHỌN KẾT QUẢ CUỐI</span>
               <strong id="studioSelectionTitle">Hãy chọn phương án phù hợp</strong>
@@ -933,7 +1193,7 @@
     <form id="generationPromptForm">
       <div class="results-header"><h2 id="generationPromptTitle">Xác nhận prompt tổng hợp</h2><button type="button" id="cancelGenerationPrompt">Đóng</button></div>
       <p>Kiểm tra và chỉnh sửa nội dung sẽ dùng để tạo kết quả.</p>
-      <label>Prompt tổng hợp<textarea id="generationPrompt" rows="9" required></textarea></label>
+      <label>Prompt<textarea id="generationPrompt" rows="9" required></textarea></label>
       <section id="generationEncoderPrompts" class="encoder-prompts" aria-label="Prompt theo bộ mã hóa" aria-live="polite"></section>
       <label>Negative prompt<textarea id="generationNegativePrompt" rows="4"></textarea></label>
       <p>Lần tạo này dùng nội dung đã xác nhận và không tự thử lại với prompt khác.</p>
@@ -1013,6 +1273,91 @@
     <div class="button-row"><button id="anatomyPartsSave" class="primary" type="button">Lưu danh sách</button><button id="anatomyPartsReset" type="button">Khôi phục mặc định</button></div>
     <p id="anatomyPartsStatus" role="status" aria-live="polite"></p>
   </dialog>
+<dialog id="clothEditor" aria-labelledby="clothTitle">
+  <div class="clothHelpHeader">
+    <h2 id="clothTitle">Vùng bảo vệ trang phục</h2>
+    <button type="button" id="clothToolbarToggle" aria-keyshortcuts="Tab" aria-expanded="true">Ẩn công cụ (Tab)</button>
+    <button type="button" id="clothFullscreen" aria-keyshortcuts="F11" aria-pressed="false">Toàn màn hình (F11)</button>
+    <button type="button" id="clothHelpOpen" aria-haspopup="dialog" aria-controls="clothHelp" aria-keyshortcuts="?">Phím tắt (?)</button>
+  </div>
+  <p>Có thể chỉnh cả vùng xanh ngọc và lõi xanh lam. Chỉ vùng Giữ nguyên tô thủ công (màu vàng) bị khóa.</p>
+  <div class="clothRow">
+    <button id="clothAdd" type="button" aria-pressed="true" aria-keyshortcuts="B">Tô thêm (B)</button>
+    <button id="clothErase" type="button" aria-pressed="false" aria-keyshortcuts="E">Bớt vùng (E)</button>
+    <label>Cỡ cọ <input type="range" id="clothSize" aria-keyshortcuts="[ ]" title="[ giảm, ] tăng cỡ cọ" min="2" max="160" value="28"><output id="clothPixels">28 px</output></label>
+    <label>Độ mờ <input type="range" id="clothAlpha" aria-keyshortcuts="Shift+[ Shift+]" title="Shift + [ giảm, Shift + ] tăng độ mờ" min="0" max="100" value="55"><output id="clothAlphaValue" for="clothAlpha">55%</output></label>
+    <button id="clothUndo" type="button" aria-keyshortcuts="Control+Z" title="Hoàn tác (Ctrl + Z)">Hoàn tác</button>
+    <button id="clothRedo" type="button" aria-keyshortcuts="Control+Y" title="Làm lại (Ctrl + Y)">Làm lại</button>
+    <button id="clothReset" type="button" aria-keyshortcuts="R">Về nhận diện gốc (R)</button>
+  </div>
+  <div class="clothRow" role="group" aria-label="Điều khiển khung nhìn">
+    <button id="clothZoomOut" type="button" aria-keyshortcuts="-" title="Thu nhỏ (-)" aria-label="Thu nhỏ">−</button>
+    <output id="clothZoomLevel" aria-label="Mức phóng so với vừa khung">100%</output>
+    <button id="clothZoomIn" type="button" aria-keyshortcuts="+" title="Phóng to (+)" aria-label="Phóng to">+</button>
+    <button id="clothActual" type="button" aria-keyshortcuts="End" aria-pressed="false" title="Kích thước thực (End)">1:1 (End)</button>
+    <button id="clothCenter" type="button" aria-keyshortcuts="Home" title="Căn giữa và giữ nguyên mức zoom">Căn giữa (Home)</button>
+    <button id="clothFit" type="button" aria-keyshortcuts="F" title="Vừa khung (F)">Vừa khung (F)</button>
+    <button id="clothPan" type="button" aria-pressed="false" aria-keyshortcuts="H">Di chuyển ảnh (H)</button>
+    <small>Giữ Space để xem ảnh gốc · Kéo chuột trái để tô · Kéo chuột phải để xóa · [ / ] hoặc Ctrl + cuộn để đổi cỡ cọ · Shift + [ / ] hoặc Shift + cuộn để đổi độ mờ · Cuộn để zoom tại con trỏ · Alt + kéo hoặc kéo bằng nút giữa để di chuyển</small>
+  </div>
+  <div id="clothFrame"><canvas id="clothView" aria-label="Tô để chỉnh vùng bảo vệ"></canvas></div>
+  <div class="clothRow"><small id="clothStats" role="status"></small>
+    <button type="button" id="clothCancel" aria-keyshortcuts="Escape">Hủy (Esc)</button>
+    <button type="button" id="clothApply" class="primary" aria-keyshortcuts="Enter">Áp dụng (Enter)</button>
+  </div>
+</dialog>
+<dialog id="clothHelp" aria-labelledby="clothHelpTitle">
+  <div class="clothHelpHeader">
+    <h2 id="clothHelpTitle">Phím tắt và thao tác chuột</h2>
+    <button type="button" id="clothHelpClose" autofocus>Đóng (Esc)</button>
+  </div>
+  <div class="clothHelpGrid">
+    <section><h3>Công cụ và cỡ cọ</h3>
+      <dl>
+        <dt>B</dt><dd>Tô thêm</dd>
+        <dt>E</dt><dd>Bớt vùng</dd>
+        <dt>H</dt><dd>Di chuyển ảnh</dd>
+        <dt>[ / ]</dt><dd>Giảm / tăng cỡ cọ 2 px</dd>
+        <dt>Shift + [ / ]</dt><dd>Giảm / tăng độ mờ 5 điểm phần trăm</dd>
+      </dl>
+    </section>
+    <section><h3>Khung nhìn</h3>
+      <dl>
+        <dt>+ / −</dt><dd>Phóng to / thu nhỏ, kể cả trên bàn phím số</dd>
+        <dt>End</dt><dd>Kích thước thực · 1 pixel ảnh bằng 1 pixel CSS</dd>
+        <dt>Home</dt><dd>Căn giữa ảnh, giữ nguyên mức zoom</dd>
+        <dt>F</dt><dd>Vừa khung và căn giữa</dd>
+        <dt>Ctrl + Home<br>Ctrl + End</dt><dd>Khi phóng to, đến mép trên / dưới ảnh và giữ nguyên vị trí ngang.</dd>
+        <dt>Page Up / Page Down</dt><dd>Khi phóng to, dịch ảnh lên / xuống một khung nhìn.</dd>
+        <dt>Shift + Page Up<br>Shift + Page Down</dt><dd>Khi phóng to, dịch ảnh sang trái / phải một khung nhìn.</dd>
+        <dt>← ↑ → ↓</dt><dd>Khi phóng to, dịch ảnh 32 px. Giữ Ctrl để dịch 1 px hoặc Shift để dịch 96 px.</dd>
+        <dt>F11</dt><dd>Bật hoặc tắt toàn màn hình</dd>
+        <dt>Tab</dt><dd>Ẩn hoặc hiện các thanh công cụ</dd>
+        <dt>Giữ Space</dt><dd>Ẩn lớp phủ để xem ảnh gốc</dd>
+        <dt>?</dt><dd>Mở hoặc đóng bảng này (Shift + / trên bàn phím US)</dd>
+      </dl>
+    </section>
+    <section><h3>Chỉnh sửa và lưu</h3>
+      <dl>
+        <dt>Ctrl + Z</dt><dd>Hoàn tác</dd>
+        <dt>Ctrl + Y</dt><dd>Làm lại</dd>
+        <dt>R</dt><dd>Về nhận diện gốc, giữ vùng khóa thủ công</dd>
+        <dt>Enter</dt><dd>Áp dụng thay đổi</dd>
+        <dt>Esc</dt><dd>Đóng trợ giúp hoặc thoát toàn màn hình trước khi hủy chỉnh sửa.</dd>
+      </dl>
+    </section>
+    <section><h3>Thao tác chuột</h3>
+      <dl>
+        <dt>Kéo chuột trái</dt><dd>Dùng công cụ đang chọn</dd>
+        <dt>Kéo chuột phải</dt><dd>Xóa nhanh khi dùng cọ</dd>
+        <dt>Alt + kéo trái<br>hoặc kéo nút giữa</dt><dd>Di chuyển ảnh</dd>
+        <dt>Cuộn</dt><dd>Zoom tại con trỏ</dd>
+        <dt>Ctrl + cuộn</dt><dd>Đổi cỡ cọ</dd>
+        <dt>Shift + cuộn</dt><dd>Đổi độ mờ lớp phủ</dd>
+      </dl>
+    </section>
+  </div>
+</dialog>
   <script src="/json-editor.js"></script>
   <script src="/ui-state.js"></script>
   <script src="/browser-data.js"></script>
@@ -1022,7 +1367,10 @@
   <script src="/outfit-workflow.js"></script>
   <script src="/outpaint.js"></script>
   <script src="/studio-workspace.js"></script>
+  <script src="/removal-tools.js"></script>
+  <script src="/removal-review.js"></script>
   <script src="/inpaint-controls.js"></script>
+  <script src="/clothing-preview.js"></script>
   <script src="/quality-learning.js"></script>
   <script src="/image-enhancement.js"></script>
   <script src="/makeup.js"></script>

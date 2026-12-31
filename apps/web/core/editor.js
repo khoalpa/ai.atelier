@@ -129,6 +129,7 @@ async function loadImage(item) {
   deps.studioTaskMasks={};
   manualProtectCtx.clearRect(0,0,manualProtectCanvas.width,manualProtectCanvas.height);
   if(deps.$('studioResultsTray'))deps.$('studioResultsTray').hidden=true;
+  window.ClothingPreview?.reset();
   current = item;
   window.ImageEnhancement?.resetEdgeGuides?.();
   window.Makeup?.reset();window.Character?.reset();
@@ -142,6 +143,8 @@ async function loadImage(item) {
   img.onload = () => {
     if(current?.id!==item.id){resolve(false);return;}
     sourceImage = img;
+    globalThis.RemovalTools?.reset();
+    deps.$('fabricMode')?.dispatchEvent(new Event('change'));
     editorZoom=1;editorPan={x:0,y:0};editorPanStart=null;
     deps.$('saveFullSizeImageButton').disabled=false;
     maskCanvas.width = img.naturalWidth;
@@ -198,11 +201,15 @@ function restoreControlDefault(control){
 function resetEditorSession({ask=true}={}){
   if(ask&&editorHasChanges()&&!window.confirm('Đặt lại phiên chỉnh sửa?\n\nMask, ảnh tham chiếu và các thay đổi chưa lưu sẽ bị xóa. Ảnh nguồn và kết quả đã lưu vẫn được giữ nguyên.'))return false;
   deps.studioTaskMasks={};
+  globalThis.RemovalTools?.reset();
+  manualProtectCtx.clearRect(0,0,manualProtectCanvas.width,manualProtectCanvas.height);
   window.Character?.reset();
   const selectedInpaintModel=deps.$('inpaintModelSelect')?.value;
   for(const panel of [deps.$('studioInpaintPanel'),deps.$('studioTryonPanel'),deps.$('studioEnhancePanel'),deps.$('studioCharacterPanel'),deps.$('studioBodyPanel')])for(const control of panel?.querySelectorAll('input, select, textarea')||[])restoreControlDefault(control);
   if(selectedInpaintModel)deps.$('inpaintModelSelect').value=selectedInpaintModel;
   for(const id of ['brushSize','overlayOpacity','notes','labelSelect'])restoreControlDefault(deps.$(id));
+  deps.$('garmentSide').value='all';
+  deps.$('labelSelect').dispatchEvent(new Event('change'));
   if(typeof deps.applyPreset==='function')deps.applyPreset(deps.$('accessoryPreset').value);
   if(maskCanvas.width&&maskCanvas.height){maskCtx.clearRect(0,0,maskCanvas.width,maskCanvas.height);protectCtx.clearRect(0,0,protectCanvas.width,protectCanvas.height);}
   history=[];aiPoints=[];deps.detectedPeople=[];deps.currentRunDirectory='';deps.garmentDataUrl='';
@@ -218,7 +225,7 @@ function resetEditorSession({ask=true}={}){
 }
 
 function showEmptyEditorState(message=''){
-  current=null;sourceImage=null;drawing=false;lastPoint=null;
+  current=null;sourceImage=null;deps.$('fabricMode')?.dispatchEvent(new Event('change'));drawing=false;lastPoint=null;
   localStorage.removeItem('selectedImageId');
   window.AtelierStore?.set({selectedImageId:''});
   ctx.clearRect(0,0,canvas.width,canvas.height);canvas.hidden=true;
@@ -231,6 +238,7 @@ function showEmptyEditorState(message=''){
 }
 
 function deselectCurrentImage(){
+  window.ClothingPreview?.reset();
   if(editorHasChanges()&&!window.confirm('Bỏ chọn ảnh và xóa các thay đổi chưa lưu?\n\nẢnh không bị xóa khỏi máy hoặc danh sách nguồn ảnh.'))return;
   resetEditorSession({ask:false});showEmptyEditorState('Đã bỏ chọn ảnh. Chọn ảnh nguồn trong bảng Thiết lập để tiếp tục.');
 }
@@ -253,6 +261,7 @@ async function uploadSourceImage(file) {
 
 function setTool(next) {
   tool = next;
+  globalThis.RemovalTools?.stop();
   deps.$('addTool').classList.toggle('active', tool === 'add');
   deps.$('eraseTool').classList.toggle('active', tool === 'erase');
   deps.$('aiTool').classList.toggle('active', tool === 'ai');
@@ -265,6 +274,14 @@ function setTool(next) {
 
 async function segmentWithAi() {
   if (!current) return deps.setMessage('Hãy chọn ảnh trước.', 'error');
+  const garment=deps.$('labelSelect')?.selectedOptions?.[0];
+  if(garment?.dataset?.classes&&(!garment.dataset.scope||deps.studioMode==='inpaint')){
+    deps.setMessage(`Đang tìm ${garment.textContent.toLowerCase()} trong ảnh…`);
+    try{
+      await deps.detectWithManagedModel(deps.$('regionDetector').value,garment);
+    }catch(error){deps.setMessage(error.message,'error');}
+    return;
+  }
   if(['upper_body','lower_body','full_body','overall'].includes(deps.$('labelSelect')?.value)&&(deps.studioMode!=='tryon'||selectedOutfitType()?.category))return createAutomaticMask('',aiPoints);
   if(deps.studioMode==='tryon'&&selectedOutfitType()?.category)return createAutomaticMask('',aiPoints);
   const clothingCategory={outfit:'overall',sleepwear:'overall',underwear:'overall',shirt:'upper_body',pants:'lower_body'}[deps.$('accessoryPreset')?.value];
@@ -426,7 +443,7 @@ function binaryMaskDataUrl(invert = false, protectedOnly = false, manualOnly = f
   out.height = maskCanvas.height;
   const outCtx = out.getContext('2d');
   const source = (protectedOnly ? manualOnly ? manualProtectCtx : protectCtx : maskCtx).getImageData(0, 0, out.width, out.height);
-  const protection = protectCtx.getImageData(0, 0, out.width, out.height);
+  const protection = (manualOnly ? manualProtectCtx : protectCtx).getImageData(0, 0, out.width, out.height);
   const result = outCtx.createImageData(out.width, out.height);
   for (let i = 0; i < source.data.length; i += 4) {
     const selected = source.data[i + 3] > 0 && (protectedOnly || protection.data[i + 3] === 0);
@@ -444,12 +461,14 @@ function editableMaskStats() {
   const total = maskCanvas.width * maskCanvas.height;
   if (!total) return { selected: 0, total: 0, minimum: 1, coverage: 0 };
   const editable = maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height).data;
-  const protectedPixels = protectCtx.getImageData(0, 0, protectCanvas.width, protectCanvas.height).data;
-  let selected = 0;
+  const edited = deps.studioMode==='inpaint' && deps.$('inpaintFillMode')?.value==='restore_person' && window.ClothingPreview?.mask();
+  const protectedPixels = (edited ? manualProtectCtx : protectCtx).getImageData(0, 0, protectCanvas.width, protectCanvas.height).data;
+  let selected = 0, overlap = 0;
   for (let i = 3; i < editable.length; i += 4) {
+    if (editable[i] && protectedPixels[i]) overlap++;
     if (editable[i] > 0 && protectedPixels[i] === 0) selected++;
   }
-  return { selected, total, minimum: Math.max(16, Math.ceil(total * 0.0001)), coverage: selected / total };
+  return { selected, overlap, total, minimum: Math.max(16, Math.ceil(total * 0.0001)), coverage: selected / total };
 }
 
 function highlightMaskTools() {
@@ -476,6 +495,7 @@ function showMaskGuide(stats) {
 }
 
 async function createMaskFromInpaintPreset() {
+  if(deps.$('labelSelect').selectedOptions[0]?.dataset.classes)return segmentWithAi();
   const preset = deps.$('accessoryPreset').value;
   const garmentCategories = { shirt: 'upper_body', pants: 'lower_body', outfit: 'overall' };
   const objectClasses = { glasses: 'glasses', hat: 'hat', jewelry: 'necklace, jewelry', bag: 'handbag, bag', shoes: 'shoes' };
@@ -634,6 +654,7 @@ canvas.addEventListener('click',(event)=>{
 function initialize(){
 canvas.addEventListener('pointerdown', (event) => {
   if (!sourceImage) return;
+  if(!editorPanMode && globalThis.RemovalTools?.pointer(event))return;
   if(editorPanMode||event.button===1||(event.button===0&&event.altKey)){
     event.preventDefault();canvasPointerStart=null;canvasFirstClick=null;
     editorPanStart={id:event.pointerId,x:event.clientX,y:event.clientY,pan:{...editorPan}};
@@ -669,6 +690,7 @@ canvas.addEventListener('pointerdown', (event) => {
 },
 function initialize(){
 canvas.addEventListener('pointermove', (event) => {
+  if(globalThis.RemovalTools?.move(event))return;
   if(editorPanStart?.id===event.pointerId){
     editorPan={x:editorPanStart.pan.x+event.clientX-editorPanStart.x,y:editorPanStart.pan.y+event.clientY-editorPanStart.y};
     updateEditorTransform();return;
@@ -680,7 +702,7 @@ canvas.addEventListener('pointermove', (event) => {
 });
 },
 function initialize(){
-canvas.addEventListener('pointerup', () => { editorPanStart=null;drawing = false; lastPoint = null; deps.refreshStudioReadiness(); });
+canvas.addEventListener('pointerup', (event) => { globalThis.RemovalTools?.end(event); editorPanStart=null;drawing = false; lastPoint = null; deps.refreshStudioReadiness(); });
 },
 function initialize(){
 canvas.addEventListener('pointercancel', () => { editorPanStart=null;drawing = false; lastPoint = null; });

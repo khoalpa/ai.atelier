@@ -4,6 +4,32 @@ const object=v=>v&&typeof v==='object'&&!Array.isArray(v);
 function text(v,empty=false){if(typeof v!=='string'||v.length>16000||(!empty&&!v.trim()))throw new Error('Nội dung prompt không hợp lệ (tối đa 16000 ký tự).');}
 function validate(v){
   if(!object(v)||v.schemaVersion!==1)throw new Error('Phiên bản cấu hình prompt không được hỗ trợ.');
+  if(Object.hasOwn(v,'removalDescriptions')){
+    if(!object(v.removalDescriptions))throw new Error('Danh sách mô tả không hợp lệ.');
+    for(const [id,value] of Object.entries(v.removalDescriptions)){
+      if(!id.trim()||id.length>160)throw new Error('Loại vật thể không hợp lệ.');
+      text(value,true);
+    }
+  }
+  const variables=value=>(value.match(/\{[a-zA-Z][\w]*\}/g)||[]).sort().join(' ');
+  for(const [group,defaults] of Object.entries(require('../../../../packages/prompting/runtime-defaults.json'))){
+    if(!Object.hasOwn(v,group))continue;
+    if(!object(v[group]))throw new Error('Nhóm prompt không hợp lệ: '+group);
+    for(const [id,value] of Object.entries(v[group])){
+      text(value,group!=='contentSafety');
+      if(!Object.hasOwn(defaults,id)||variables(value)!==variables(defaults[id]))throw new Error('Tên hoặc biến prompt không hợp lệ: '+id);
+    }
+  }
+  if(Object.hasOwn(v,'inpaintNegativePrompt'))text(v.inpaintNegativePrompt,true);
+  if(Object.hasOwn(v,'inpaintPreservationPrompt'))text(v.inpaintPreservationPrompt,true);
+  if(Object.hasOwn(v,'uiSamples')){
+    const limits={garmentDescription:400,characterDescription:1000,anatomyPrompt:600,makeupDescription:1000};
+    if(!object(v.uiSamples))throw new Error('Nhóm mô tả mẫu không hợp lệ.');
+    for(const [id,value] of Object.entries(v.uiSamples)){
+      text(value);
+      if(!Object.hasOwn(limits,id)||value.length>limits[id])throw new Error('Mô tả mẫu không hợp lệ: '+id);
+    }
+  }
   for(const k of ['components','templates','tasks','processingModes','presets','promptAssist','ui','defaults','uiPlaceholders','runtimePresets'])if(!object(v[k]))throw new Error(`Thiếu nhóm prompt: ${k}`);
   for(const g of ['components','templates','ui','uiPlaceholders'])for(const entry of Object.values(v[g]))text(entry,true);
   const number=(value,min,max)=>{if(typeof value!=='number'||!Number.isFinite(value)||value<min||value>max)throw new Error('Thông số chạy không hợp lệ.');};
@@ -92,6 +118,16 @@ function validate(v){
   for(const id of Object.keys(v.processingModes)){
     const mode=v.defaults.processingModes[id];if(!object(mode))throw new Error('Thiếu chế độ xử lý gốc: '+id);text(mode.label);text(mode.prompt);
   }
+  if(v.userDefaults!==undefined){
+    if(!object(v.userDefaults))throw new Error('Bản gốc tùy chỉnh không hợp lệ.');
+    for(const [group,entries] of Object.entries(v.userDefaults)){
+      if(!['presets','processingModes'].includes(group)||!object(entries))throw new Error('Nhóm bản gốc không hợp lệ.');
+      for(const [id,value] of Object.entries(entries)){
+        if(!Object.hasOwn(v[group],id))throw new Error('Không tìm thấy mục gốc.');
+        text(value);
+      }
+    }
+  }
   if(v.legacyLibrary!==undefined){if(!object(v.legacyLibrary))throw new Error('Dữ liệu prompt cũ không hợp lệ.');for(const entry of Object.values(v.legacyLibrary))text(entry,true);}
   if(v.migrations!==undefined&&(!Array.isArray(v.migrations)||v.migrations.some(id=>typeof id!=='string'||!/^[a-zA-Z0-9-]{1,80}$/.test(id))))throw new Error('Dữ liệu chuyển đổi không hợp lệ.');
   require('./catalog-schema').validateFeatures(v);
@@ -140,7 +176,26 @@ function importCatalog(candidate,expectedRevision,file=FILE){
     Object.assign(current,next);
   },file);
 }
-function readCatalog(file=FILE){return validate(JSON.parse(fs.readFileSync(file,'utf8')));}
+// Older catalogs only contain the general removal presets. Reuse their
+// numeric settings, keeping each new prompt and its reset value independent.
+const removalGroups={
+  shirt: 'outer_top inner_top bra jacket blazer button_up_shirt tshirt polo sweater hoodie vest tank_top camisole crop_top'.split(' '),
+  pants: 'trousers formal_pants jeans shorts capri wide_pants leggings joggers cargo_pants sweatpants underpants skirt mini_skirt midi_skirt maxi_skirt a_line_skirt pleated_skirt pencil_skirt skort'.split(' '),
+  outfit: 'dress mini_dress maxi_dress evening_gown slip_dress'.split(' '),
+  bag: 'accessory custom mannequin'.split(' '),
+};
+function readCatalog(file=FILE){
+  const catalog=validate(JSON.parse(fs.readFileSync(file,'utf8')));
+  for(const [base,names] of Object.entries(removalGroups)){
+    if(!catalog.presets[base])continue;
+    for(const name of names){
+      if(Object.hasOwn(catalog.presets,name))continue;
+      catalog.presets[name]={...catalog.presets[base],prompt:''};
+      catalog.defaults.presets[name]='';
+    }
+  }
+  return catalog;
+}
 function updateCatalog(change,file=FILE){
   // Synchronous mutations cannot interleave in the web process.
   const v=readCatalog(file);change(v);validate(v);
@@ -151,14 +206,37 @@ function updateCatalog(change,file=FILE){
   return v;
 }
 function renderTemplate(template,vars){return template.replace(/\{([a-zA-Z][a-zA-Z0-9_]*)\}/g,(_,key)=>{if(!Object.hasOwn(vars,key))throw new Error(`Thiếu biến prompt: ${key}`);return String(vars[key]);});}
-function listModes(file=FILE){return Object.entries(readCatalog(file).processingModes).map(([id,m])=>({id,...m}));}
-function saveMode(file=FILE,{id,prompt,reset=false}){
-  updateCatalog(v=>{if(!Object.hasOwn(v.processingModes,id))throw new Error('Chế độ xử lý không được hỗ trợ.');if(!reset)text(prompt);v.processingModes[id].prompt=reset?v.defaults.processingModes[id].prompt:prompt.trim();},file);
+function editPrompt(v,group,id,{prompt,reset=false,action=reset?'reset':'save'}){
+  if(typeof id!=='string'||!Object.hasOwn(v[group],id))throw new Error('Mục prompt không được hỗ trợ.');
+  const preset=group==='presets';
+  const factory=preset?v.defaults.presets[id]:v.defaults.processingModes[id].prompt;
+  const entry=v[group][id];
+  if(action==='save'||action==='replace'){
+    text(prompt,action==='save'&&preset&&['sleepwear','underwear','mannequin'].includes(id));
+    entry.prompt=prompt.trim();
+    if(action==='replace'){
+      v.userDefaults??={};
+      const overrides=v.userDefaults[group]??={};
+      if(entry.prompt===factory)delete overrides[id];
+      else overrides[id]=entry.prompt;
+    }
+  }else if(action==='reset'||action==='factory'){
+    if(action==='factory')delete v.userDefaults?.[group]?.[id];
+    entry.prompt=v.userDefaults?.[group]?.[id]??factory;
+  }else throw new Error('Thao tác prompt không hợp lệ.');
+}
+function listModes(file=FILE){
+  const v=readCatalog(file);
+  return Object.entries(v.processingModes).map(([id,m])=>({id,...m,userDefault:v.userDefaults?.processingModes?.[id]??null}));
+}
+function saveMode(file=FILE,body){
+  updateCatalog(v=>editPrompt(v,'processingModes',body.id,body),file);
   return listModes(file);
 }
-function savePresetPrompt({name,prompt,reset=false},file=FILE){
-  const v=updateCatalog(v=>{if(!Object.hasOwn(v.presets,name))throw new Error('Preset không được hỗ trợ.');if(!reset)text(prompt,['sleepwear','underwear','mannequin'].includes(name));v.presets[name].prompt=reset?v.defaults.presets[name]:prompt.trim();},file);
-  return {ok:true,name,prompt:v.presets[name].prompt};
+function savePresetPrompt(body,file=FILE){
+  const {name}=body;
+  const v=updateCatalog(v=>editPrompt(v,'presets',name,body),file);
+  return {ok:true,name,prompt:v.presets[name].prompt,userDefault:v.userDefaults?.presets?.[name]??null};
 }
 function migrateBrowser({migrationId,items,presets},file=FILE){
   if(typeof migrationId!=='string'||!/^[a-zA-Z0-9-]{1,80}$/.test(migrationId))throw new Error('Mã chuyển đổi không hợp lệ.');

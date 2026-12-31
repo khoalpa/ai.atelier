@@ -7,6 +7,7 @@ from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[3]
 _FILE = _ROOT / 'workspace' / 'prompts.json'
+RUNTIME_DEFAULTS = json.loads((_ROOT / "packages/prompting/runtime-defaults.json").read_text(encoding="utf-8"))
 _lock = threading.Lock()
 _stamp = None
 _catalog = None
@@ -26,6 +27,12 @@ def read_catalog(file=None):
                     raise ValueError('Invalid prompt catalog: ' + key)
             _catalog, _stamp = value, stamp
         return _catalog
+
+def content_safety():
+    defaults = RUNTIME_DEFAULTS['contentSafety']
+    overrides = read_catalog().get('contentSafety', {})
+    return {key: overrides.get(key) or value for key, value in defaults.items()}
+
 
 def prompt_text(key):
     value = read_catalog()['components'][key]

@@ -8,6 +8,9 @@ def token_preview(root, body):
     model_id=body.get('modelId')
     registry=json.loads((Path(root)/'models/registry.json').read_text(encoding='utf-8'))
     entry=next((item for item in registry['models'] if item['id']==model_id),None)
+    if model_id in ('realvisxl-v3-inpaint','sd35-medium'):
+        architecture, folder = ('sdxl','stable-diffusion-xl-base-1.0') if model_id == 'realvisxl-v3-inpaint' else ('sd35','stable-diffusion-3.5-medium')
+        entry = dict(architecture=architecture, path='models/text-to-image/'+folder)
     if entry is None:
         raise ValueError('Không tìm thấy model đã đăng ký.')
     path=Path(entry['path'])

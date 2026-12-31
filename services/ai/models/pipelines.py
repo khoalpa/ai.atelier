@@ -9,6 +9,7 @@ import numpy as np
 import os
 import torch
 from services.ai.models import state as model_state
+from services.ai.models.florence_worker import available as florence_available
 from services.ai.runtime.configuration import ADETAILER_ROOT, BIREFNET_ROOT, CATVTON_BASE, CATVTON_MODEL, CATVTON_ROOT, CATVTON_VAE, CHROMA_ROOT, CONTROLNET_DEPTH_SDXL_ROOT, CONTROLNET_UNION_SDXL_ROOT, DENSEPOSE_SCRIPT, FLORENCE_ROOT, GROUNDING_DINO_ROOT, IDMVTON_MODEL, IDMVTON_ROOT, INPAINT_ARCHITECTURE, INPAINT_MODEL, IP_ADAPTER_SDXL_ROOT, LOCAL_CONFIG, LORA_REGISTRY, LORA_ROOT, MODELS, MODEL_TABLE, MODEL_VARIANT, POSE_MODEL, ROOT, SDXL_BASE, YOLO_WORLD_ROOT, device
 
 
@@ -63,6 +64,8 @@ def load_chroma_pipe():
         raise RuntimeError("Chroma còn thiếu dependency: " + ", ".join(display_model_path(path) for path in missing))
     if not torch.cuda.is_available():
         raise RuntimeError("Chroma1-HD yêu cầu CUDA cho cấu hình phát hành này")
+    release_qwen_control()
+    model_state.sdxl_control_pipe = None
     model_state.inpaint_pipe = None
     model_state.tryon_pipe = None
     model_state.text_to_image_pipe = None
@@ -77,28 +80,18 @@ def load_chroma_pipe():
         torch_dtype=torch.bfloat16,
         local_files_only=True,
     )
-    model_state.chroma_pipe = ChromaPipeline.from_pretrained(
+    pipe = ChromaPipeline.from_pretrained(
         str(CHROMA_ROOT), transformer=transformer, torch_dtype=torch.bfloat16, local_files_only=True
     )
-    if torch.cuda.get_device_properties(0).total_memory < 24 * 1024 ** 3:
-        # BF16 Chroma's transformer does not fit on a 16 GB GPU as a whole.
-        from diffusers.hooks import apply_group_offloading
-        model_state.chroma_pipe.transformer.enable_group_offload(onload_device=torch.device('cuda'),
-            offload_device=torch.device('cpu'), offload_type='block_level', num_blocks_per_group=2)
-        apply_group_offloading(model_state.chroma_pipe.text_encoder, onload_device=torch.device('cuda'),
-            offload_device=torch.device('cpu'), offload_type='leaf_level')
-        model_state.chroma_pipe.vae.to('cuda')
-        model_state.chroma_pipe._atelier_offload = 'group'
-    else:
-        model_state.chroma_pipe.enable_model_cpu_offload()
-        model_state.chroma_pipe._atelier_offload = 'model'
-    configure_vae_memory(model_state.chroma_pipe)
-    return model_state.chroma_pipe
+    _configure_large_pipeline(pipe, 'chroma')
+    model_state.chroma_pipe = pipe
+    return pipe
 
 
 def text_to_image_model_path(model_id: str) -> Path:
     paths = {
         "sdxl-base-1.0": SDXL_BASE,
+        "realvisxl-v3-inpaint": SDXL_BASE,
         "sd35-medium": ROOT / "models" / "text-to-image" / "stable-diffusion-3.5-medium",
     }
     if model_id in paths:
@@ -121,7 +114,7 @@ def text_to_image_model_path(model_id: str) -> Path:
 
 
 def load_text_to_image_pipe(model_id: str):
-    if model_id in ('sd35-medium', 'sdxl-base-1.0'):
+    if model_id == 'sdxl-base-1.0':
         raise RuntimeError('Model mã hóa prompt bằng CLIP đã bị loại vĩnh viễn. Hãy dùng flux-chroma1-hd (T5).')
     if model_id == "flux-chroma1-hd":
         return load_chroma_pipe()
@@ -134,15 +127,22 @@ def load_text_to_image_pipe(model_id: str):
         raise RuntimeError("FLUX.2 klein chưa tải xong hoặc chưa được kiểm tra checksum")
     model_state.text_to_image_pipe = None
     model_state.text_to_image_model_id = ""
+    release_qwen_control()
     model_state.chroma_pipe = model_state.inpaint_pipe = model_state.tryon_pipe = model_state.sdxl_control_pipe = None
     gc.collect()
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
+    if model_id in ('sd35-medium', 'realvisxl-v3-inpaint'):
+        from services.ai.models.reference import reference_pipeline
+        pipe = reference_pipeline(ROOT, 'sd35' if model_id == 'sd35-medium' else 'realvis')
+        model_state.text_to_image_pipe = pipe
+        model_state.text_to_image_model_id = model_id
+        return pipe
     from diffusers import DiffusionPipeline
     klein = model_id == "flux-2-klein-4b"
     dtype = (torch.bfloat16 if klein or model_id == "sd35-medium" else torch.float16) if device == "cuda" else torch.float32
     load_kwargs = {"torch_dtype": dtype, "local_files_only": True}
-    if device == "cuda" and not klein and any(model_path.rglob("*.fp16.safetensors")):
+    if device == "cuda" and not klein and model_id != "sd35-medium" and any(model_path.rglob("*.fp16.safetensors")):
         load_kwargs["variant"] = "fp16"
     pipe = DiffusionPipeline.from_pretrained(str(model_path), **load_kwargs)
     if device == "cuda" and klein:
@@ -192,7 +192,7 @@ def birefnet_mask(image: Image.Image) -> Image.Image | None:
         from transformers import AutoModelForImageSegmentation
         model_state.birefnet_model = AutoModelForImageSegmentation.from_pretrained(
             str(BIREFNET_ROOT), trust_remote_code=True, local_files_only=True
-        ).to(device).eval()
+        ).to(device=device, dtype=torch.float32).eval()
     resized = image.convert("RGB").resize((1024, 1024), Image.Resampling.LANCZOS)
     array = np.asarray(resized, dtype=np.float32) / 255.0
     array = (array - np.asarray([0.485, 0.456, 0.406], dtype=np.float32)) / np.asarray([0.229, 0.224, 0.225], dtype=np.float32)
@@ -266,13 +266,25 @@ def inpaint_model_entry(model_id: str | None = None):
     if not model_path.is_dir() or any(not item.is_file() for item in required):
         raise RuntimeError(f"Model Inpainting chưa sẵn sàng: {display_model_path(model_path)}")
     encoder = str(entry.get("textEncoder") or "").lower()
-    if encoder not in ("t5", "qwen", "none"):
+    if encoder not in ("t5", "qwen", "none") and not (model_id == "powerpaint-v2-1" and entry.get("architecture") == "powerpaint" and encoder == "clip"):
         raise RuntimeError(f"Model Inpainting bị chặn bởi chính sách text encoder: {entry.get('id')}")
     return entry
 
 
 def detect_inpaint_architecture(model_path: Path, architecture: str | None = None) -> str:
     """Resolve the configured inpaint family without requiring network access."""
+    from services.ai.models.reference import sdxl_channels
+    candidate = Path(model_path)
+    if candidate.name == 'realvisxl-v3-inpaint' or candidate.suffix == '.safetensors':
+        files = [candidate] if candidate.is_file() else list(candidate.glob('*.safetensors'))
+        if len(files) != 1:
+            raise ValueError("Cần chọn đúng một tệp checkpoint.")
+        channels = sdxl_channels(files[0])
+        if channels == 4:
+            raise ValueError("Checkpoint tạo ảnh 4 kênh không dùng được cho Inpainting SDXL 9 kênh.")
+        if channels != 9:
+            raise ValueError(f"UNet {channels} kênh không tương thích với Inpainting SDXL.")
+        raise ValueError("Hãy chuyển checkpoint Inpainting sang thư mục Diffusers trước khi nạp.")
     requested_architecture = (architecture or INPAINT_ARCHITECTURE).lower()
     if requested_architecture != "auto":
         return requested_architecture
@@ -281,6 +293,10 @@ def detect_inpaint_architecture(model_path: Path, architecture: str | None = Non
         model_class = str(json.loads(index_path.read_text(encoding="utf-8")).get("_class_name", "")).lower()
     except Exception:
         model_class = ""
+    if not model_class and (candidate / 'config.json').is_file():
+        config = json.loads((candidate / 'config.json').read_text(encoding='utf-8'))
+        if config.get('_class_name') == 'QwenImageControlNetModel' and config.get('extra_condition_channels') == 4:
+            return 'qwen-image-controlnet-inpaint'
     if "stablediffusionxl" in model_class:
         return "sdxl"
     if model_class in ("stablediffusioninpaintpipeline", "stablediffusionpipeline"):
@@ -291,7 +307,7 @@ def detect_inpaint_architecture(model_path: Path, architecture: str | None = Non
         return "flux"
     if "qwenimagecontrolnetinpaint" in model_class or "qwen-image-controlnet-inpaint" in requested_architecture:
         return "qwen-image-controlnet-inpaint"
-    return "sd35"
+    raise ValueError("Không xác định được kiến trúc Inpainting từ model_index.json.")
 
 
 def _registry_model(model_id: str) -> dict:
@@ -316,27 +332,89 @@ def _require_model_files(entry: dict, path: Path):
         raise RuntimeError("Model chưa được tải đầy đủ: " + ", ".join(missing))
 
 
-def _configure_qwen_memory(pipe):
-    if device == "cuda":
-        # Accelerate sequential offload leaves Qwen2.5-VL's tied input
-        # embedding on a meta tensor on Windows. Block-level group offload
-        # preserves the tied weights and fits the Qwen transformer on 16 GB.
-        if torch.cuda.get_device_properties(0).total_memory < 24 * 1024 ** 3:
-            from diffusers.hooks import apply_group_offloading
-            for module in (getattr(pipe, "transformer", None), getattr(pipe, "controlnet", None)):
-                enable = getattr(module, "enable_group_offload", None)
-                if callable(enable):
-                    enable(onload_device=torch.device("cuda"), offload_device=torch.device("cpu"), offload_type="block_level", num_blocks_per_group=1)
-            apply_group_offloading(pipe.text_encoder, onload_device=torch.device("cuda"), offload_device=torch.device("cpu"), offload_type="leaf_level")
-            pipe.vae.to("cuda")
-            pipe._atelier_offload = "group"
-        else:
-            pipe.enable_model_cpu_offload()
-            pipe._atelier_offload = "model"
+def _encoder_index(encoder, folder):
+    """Map Transformers parameter names to the original Qwen shards."""
+    index = folder / 'model.safetensors.index.json'
+    if not index.is_file():
+        return None
+    weights = json.loads(index.read_text(encoding='utf8'))['weight_map']
+    result = {}
+    for name, param in encoder.named_parameters():
+        key = name if name in weights else name.replace('model.language_model.', 'model.', 1).replace('model.visual.', 'visual.', 1)
+        if key not in weights:
+            return None
+        shard = (folder / weights[key]).resolve()
+        if not shard.is_relative_to(folder.resolve()) or shard.suffix != '.safetensors' or not shard.is_file():
+            return None
+        result[name] = dict(safetensors_file=str(shard),weight_name=key,dtype=str(param.dtype).split('.')[-1])
+    return result or None
+
+
+def _configure_large_pipeline(pipe, family, base_path=None):
+    """Select placement from available bytes, not the nominal GPU capacity."""
+    if device != 'cuda':
+        pipe.to('cpu')
+        pipe._atelier_offload = 'cpu'
     else:
-        pipe.to("cpu")
-        pipe._atelier_offload = "cpu"
+        free, _ = torch.cuda.mem_get_info()
+        gib = 1024 ** 3
+        components = (pipe.transformer, pipe.text_encoder, getattr(pipe, 'controlnet', None))
+        largest = max(sum(p.numel() * p.element_size() for p in m.parameters())
+                      for m in components if m is not None)
+        # Model offload may keep ControlNet resident alongside the denoiser.
+        reserve = (10 if family == 'qwen' else 5) * gib
+        if free > largest + reserve:
+            pipe.enable_model_cpu_offload()
+            pipe._atelier_offload = 'model'
+        else:
+            from diffusers.hooks import apply_group_offloading
+            placement = dict(onload_device=torch.device('cuda'), offload_device=torch.device('cpu'), low_cpu_mem_usage=True)
+            # Streaming reuses the original CPU weights instead of allocating a
+            # fresh CPU copy on every block eviction. Pin only the active block.
+            stream = free >= 10*gib and os.getenv('ATELIER_STREAM_OFFLOAD', '1') != '0'
+            blocks = 1 if stream or free < 10*gib else (2 if family == 'qwen' else 4)
+            pipe.transformer.enable_group_offload(**placement, offload_type='block_level',
+                                                  num_blocks_per_group=blocks, use_stream=stream)
+            control = getattr(pipe, 'controlnet', None)
+            if control is not None:
+                if free > 13*gib and sum(p.numel()*p.element_size() for p in control.parameters()) < 5*gib:
+                    control.to('cuda')
+                else:
+                    control.enable_group_offload(**placement, offload_type='block_level', num_blocks_per_group=1)
+            encoder_options = {}
+            mode = os.getenv('ATELIER_ENCODER_DISK', 'auto')
+            index = None
+            if family == 'qwen' and base_path and mode == 'auto':
+                index = _encoder_index(pipe.text_encoder,base_path/'text_encoder')
+            if index:
+                from accelerate import cpu_offload
+                from accelerate.utils.offload import OffloadedWeightsLoader
+                cpu_offload(pipe.text_encoder, execution_device=torch.device('cuda'),
+                            state_dict=OffloadedWeightsLoader(index=index))
+                pipe._atelier_encoder_source = 'safetensors'
+            elif family == 'qwen' and mode != '0':
+                import shutil
+                import tempfile
+                # Text weights are read only during prompt encoding. Never reuse
+                # group files across checkpoints, processes or model revisions.
+                size = sum(p.numel()*p.element_size() for p in pipe.text_encoder.parameters())
+                if size > 4*gib and shutil.disk_usage(ROOT).free > size + 20*gib:
+                    cache = ROOT / 'workspace' / 'runtime'
+                    cache.mkdir(parents=True, exist_ok=True)
+                    pipe._atelier_encoder_cache = tempfile.TemporaryDirectory(dir=cache, prefix='encoder-')
+                    encoder_options['offload_to_disk_path'] = pipe._atelier_encoder_cache.name
+            if not index:
+                apply_group_offloading(pipe.text_encoder, **placement, **encoder_options, offload_type='leaf_level')
+            if free < 10*gib:
+                apply_group_offloading(pipe.vae, **placement, offload_type='leaf_level')
+            else:
+                pipe.vae.to('cuda')
+            pipe._atelier_offload = "group"
     configure_vae_memory(pipe)
+
+
+def _configure_qwen_memory(pipe, base_path=None):
+    _configure_large_pipeline(pipe, 'qwen', base_path)
 
 
 def configure_vae_memory(pipe):
@@ -382,7 +460,7 @@ def load_inpaint_pipe(progress=None, model_path: Path | None = None, architectur
         loaded_pipe = QwenImageControlNetInpaintPipeline.from_pretrained(
             str(base_path), controlnet=controlnet, torch_dtype=dtype, local_files_only=True
         )
-        _configure_qwen_memory(loaded_pipe)
+        _configure_qwen_memory(loaded_pipe, base_path)
         loaded_pipe._atelier_model_path = str(model_path.resolve())
         loaded_pipe._atelier_architecture = architecture
         model_state.inpaint_pipe = loaded_pipe
@@ -461,7 +539,7 @@ def load_qwen_depth_pipe():
     pipe = QwenImageControlNetPipeline.from_pretrained(
         str(base_path), controlnet=controlnet, torch_dtype=dtype, local_files_only=True
     )
-    _configure_qwen_memory(pipe)
+    _configure_qwen_memory(pipe, base_path)
     model_state.qwen_control_pipe = pipe
     model_state.qwen_control_mode = "depth"
     return pipe
@@ -700,7 +778,7 @@ def runtime_model_status() -> dict:
             "adetailer": {"ready": ADETAILER_ROOT.exists(), "loaded": model_state.adetailer_model is not None, "capability": "face-hand-person detection and detail mask"},
             "yolo-world": {"ready": YOLO_WORLD_ROOT.exists() and clip_file.is_file(), "loaded": model_state.yolo_world_model is not None, "capability": "open-vocabulary detection", "clipReady": clip_file.is_file()},
             "grounding-dino-base": {"ready": (GROUNDING_DINO_ROOT / "config.json").is_file(), "loaded": model_state.grounding_dino_model is not None, "capability": "text-to-box with SAM mask refinement"},
-            "florence-2-large": {"ready": (FLORENCE_ROOT / "config.json").is_file(), "loaded": model_state.florence_model is not None, "capability": "vision grounding with SAM mask refinement"},
+            "florence-2-large": {"ready": florence_available(ROOT, FLORENCE_ROOT), "loaded": model_state.florence_model is not None, "capability": "vision grounding with SAM mask refinement"},
             "birefnet": {"ready": (BIREFNET_ROOT / "model.safetensors").is_file(), "loaded": model_state.birefnet_model is not None, "capability": "garment and foreground extraction"},
             "ip-adapter-sdxl": {"ready": bool(adapter_file and sdxl_ready), "filesReady": bool(adapter_file), "baseReady": sdxl_ready, "variant": selected_adapter, "loaded": model_state.sdxl_control_pipe is not None, "missing": [str(item) for item in sdxl_files if not item.is_file()]},
             "controlnet-depth-sdxl-small": {"ready": control_file.is_file() and sdxl_ready, "filesReady": control_file.is_file(), "baseReady": sdxl_ready, "loaded": model_state.sdxl_control_pipe is not None, "missing": [str(item) for item in sdxl_files if not item.is_file()]},
@@ -721,17 +799,15 @@ def _detector(kind: str):
 
 
 def _transformer_detector(kind: str):
-    from transformers import AutoModelForCausalLM, AutoModelForZeroShotObjectDetection, AutoProcessor
-    dtype = torch.float16 if device == "cuda" else torch.float32
+    from transformers import AutoModelForZeroShotObjectDetection, AutoProcessor
+    # Grounding DINO uses float32 pixels and positional encodings on CUDA too.
+    dtype = torch.float32
     if kind == "grounding-dino":
         if model_state.grounding_dino_model is None:
             model_state.grounding_dino_processor = AutoProcessor.from_pretrained(str(GROUNDING_DINO_ROOT), local_files_only=True)
             model_state.grounding_dino_model = AutoModelForZeroShotObjectDetection.from_pretrained(str(GROUNDING_DINO_ROOT), local_files_only=True, torch_dtype=dtype).to(device).eval()
         return model_state.grounding_dino_model, model_state.grounding_dino_processor
-    if model_state.florence_model is None:
-        model_state.florence_processor = AutoProcessor.from_pretrained(str(FLORENCE_ROOT), trust_remote_code=True, local_files_only=True)
-        model_state.florence_model = AutoModelForCausalLM.from_pretrained(str(FLORENCE_ROOT), trust_remote_code=True, local_files_only=True, torch_dtype=dtype).to(device).eval()
-    return model_state.florence_model, model_state.florence_processor
+    raise ValueError("Florence-2 uses the isolated detection worker")
 
 
 def _load_sdxl_control_pipe():

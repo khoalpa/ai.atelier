@@ -25,7 +25,8 @@ def dispatch_generation(route, body):
         from services.ai.features.enhancement.service import enhance
         return enhance(body, task_context())
     if route in ('/character-render', '/character-regenerate'):
-        from services.ai.features.character.service import run, regenerate
+        from services.ai.features.character.service import run
+        from services.ai.features.character.workflow import regenerate
         return (regenerate if route.endswith('regenerate') else run)(body, task_context())
     if route in ('/makeup', '/makeup-compare'):
         if route == '/makeup-compare':
@@ -47,7 +48,7 @@ def resume_job(body: dict) -> dict:
         raise ValueError('Tác vụ lịch sử dùng token CLIP chỉ được xem, không thể chạy lại.')
     request.update(jobId=job_id, resume=True)
     if request.get('_route'):
-        update_job(job_id, cancelRequested=False, status='running', error=None, response=None)
+        update_job(job_id, cancelRequested=False, status='running', startedAt=None, stage='preparing', completedSteps=0, error=None, response=None)
         return dispatch_generation(request['_route'], request)
     task_type = str(request.get("taskType") or "batch-tryon")
     if task_type == "character":
@@ -70,10 +71,10 @@ def resume_job(body: dict) -> dict:
         return outpaint(request)
     if task_type in ("inpaint", "anatomy-inpaint"):
         # Diffusion schedulers cannot safely resume from an arbitrary latent step.
-        # Replay the saved request with the same seed instead.
+        # Restore verified variants and restart the unfinished seed.
         update_job(job_id, cancelRequested=False, status="running", stage="inpaint-validating",
                    resumable=True, error=None,
-                   _event={"type":"job.resumed", "message":"Đang chạy lại Inpainting từ đầu với cùng cấu hình và seed"})
+                   _event={"type":"job.resumed", "message":"Đang kiểm tra các phương án Inpainting đã lưu"})
         if task_type == "anatomy-inpaint":
             from services.ai.tasks.anatomy_inpaint import run
             return run(request, task_context())

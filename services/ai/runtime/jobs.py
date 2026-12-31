@@ -29,6 +29,11 @@ def update_job(job_id: str, **changes):
         events = list(previous.get("events", []))
         stage_changed = changes.get("stage") and changes.get("stage") != previous.get("stage")
         status_changed = changes.get("status") and changes.get("status") != previous.get("status")
+        # Telemetry updates and duplicate callbacks are not evidence of progress.
+        counters = ('current', 'currentVariant', 'currentStep', 'completedSteps', 'completedSeeds', 'regionIndex')
+        if stage_changed or status_changed or result or not previous.get('progressAt') or any(
+                key in changes and changes[key] != previous.get(key) for key in counters):
+            state['progressAt'] = now
         if event or stage_changed or status_changed:
             payload = event if isinstance(event, dict) else {}
             events.append({"sequence": int(previous.get("eventSequence", 0)) + 1, "timestamp": now, "type": payload.get("type", "stage.changed" if stage_changed else "status.changed"), "message": payload.get("message", str(changes.get("stage") or changes.get("status") or "Đã cập nhật")), **{key:value for key,value in payload.items() if key not in ("type", "message")}})
@@ -69,11 +74,13 @@ def job_health(state: dict) -> dict:
     if state.get("status") not in ("running", "cancelling"):
         return {"stalled": False}
     try:
-        updated = datetime.fromisoformat(str(state.get("updatedAt", "")).replace("Z", "+00:00"))
+        updated = datetime.fromisoformat(str(state.get("progressAt") or state.get("updatedAt", "")).replace("Z", "+00:00"))
         stale_seconds = max(0, int((datetime.now(timezone.utc) - updated).total_seconds()))
     except (TypeError, ValueError):
         stale_seconds = 0
     threshold = max(120, int(os.environ.get("AI_JOB_STALL_SECONDS", "300")))
+    if state.get('stage') in ('inpaint-generating', 'text-generating'):
+        threshold = max(threshold, int(4 * (state.get('secondsPerStep') or 0)))
     return {"stalled": stale_seconds >= threshold, "staleSeconds": stale_seconds, "stallThresholdSeconds": threshold}
 
 

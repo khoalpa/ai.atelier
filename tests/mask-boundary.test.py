@@ -22,3 +22,18 @@ assert metrics['boundaryColorMatch']
 empty, _, _ = blend(source, generated, Image.new('L', source.size), 12)
 assert np.array_equal(np.asarray(empty), np.asarray(source))
 print('OK: boundary color match, unchanged core, exact outside-mask preservation, empty mask.')
+
+# A tapered opening narrower than twice the feather must not retain the shirt.
+y, x = np.indices((160, 160))
+opening = abs(x - 80) <= (135 - y) // 4
+painted = opening & (y >= 20)
+shirt = Image.new('RGB', source.size, (145, 165, 190))
+selection = Image.fromarray(painted.astype('uint8') * 255)
+shirt.paste((210, 205, 195), mask=selection)
+lapels = Image.fromarray((~opening).astype('uint8') * 255)
+guarded, _, _ = blend(shirt, generated, selection, 12, protected_edges=lapels)
+pixels = np.asarray(guarded)
+assert np.array_equal(pixels[~painted], np.asarray(shirt)[~painted])
+assert np.all(pixels[painted & (y >= 70)] == (125, 145, 165))
+assert pixels[20, 80, 0] > 200  # free edge still feathers
+print('OK: protected lapels, narrow tip and free edge.')

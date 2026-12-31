@@ -1,0 +1,12 @@
+{
+  "outpaintPrompt": "Continue the existing background and light direction. Keep people clothed and preserve the original framing.",
+  "outpaintNegative": "visible seams, repeated subjects, duplicate limbs, warped edges, mismatched lighting, abrupt texture changes",
+  "tryonDescription": "an opaque cotton shirt with a neat collar, long sleeves and natural folds",
+  "tryonDescriptionNegative": "duplicate garments, transparent fabric, broken seams, distorted hands, mismatched shadows, overlapping collars",
+  "garmentDescription": "Opaque woven cotton with a structured collar, full-length sleeves and a straight hem.",
+  "characterDescription": "Giữ nguyên trang phục và tư thế. Mỉm cười nhẹ, mắt nhìn về phía máy ảnh.",
+  "anatomyPrompt": "Match joint alignment and natural proportions to the existing pose. Preserve clothing and surrounding details.",
+  "makeupDescription": "Phủ má màu đào nhẹ, son hồng đất và kẻ mắt mảnh. Giữ nguyên tàn nhang và kết cấu da.",
+  "reconstructBody": "Restore the person in opaque clothing. Match nearby fabric, posture, proportions and lighting.",
+  "sleepwear": "Replace the selected sleepwear with opaque daywear. Preserve pose and proportions."
+}

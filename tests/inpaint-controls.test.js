@@ -13,3 +13,25 @@ context.window.ATELIER_INPAINT_MODELS.push({id:'sdxl',architecture:'sdxl',remova
 controls.inpaintModelSelect.value='sdxl';context.applyInpaintModelSettings(true);
 assert.equal(controls.inpaintGuidance.value,'6');assert.equal(controls.inpaintGuidance.max,'12');assert(!controls.inpaintNegativePrompt.disabled);
 console.log('OK: model-specific settings, negative capability and preservation of manual edits.');
+const fill=controls.inpaintFillMode={value:'reconstruct_body',dataset:{},disabled:false,
+  options:['background','restore_person','base_layer','reconstruct_body'].map(value=>({value}))};
+controls.accessoryPreset={value:'shirt'};
+for(const id of ['big-lama','powerpaint-v2-1']){
+  controls.inpaintModelSelect.value=id;
+  context.syncRemovalFillMode();
+  assert.equal(fill.value,'restore_person');
+  assert.equal(fill.disabled,false);
+  assert.deepEqual(fill.options.filter(o=>!o.disabled).map(o=>o.value),['background','restore_person']);
+  fill.value='background'; // preset reset must not discard the chosen restoration mode
+  context.syncRemovalFillMode();
+  assert.equal(fill.value,'restore_person');
+}
+controls.inpaintModelSelect.value='qwen-image-controlnet-inpainting';
+context.syncRemovalFillMode();
+assert.equal(fill.value,'reconstruct_body');
+assert.equal(fill.options[1].disabled,true);
+fill.dataset.runningMode='base_layer';
+fill.value='base_layer';
+controls.inpaintModelSelect.value='big-lama';
+context.syncRemovalFillMode();
+assert.equal(fill.value,'base_layer');

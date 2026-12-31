@@ -45,7 +45,7 @@
     <form id="generationPromptForm">
       <div class="results-header"><h2 id="generationPromptTitle">Xác nhận prompt tổng hợp</h2><button type="button" id="cancelGenerationPrompt">Đóng</button></div>
       <p>Kiểm tra và chỉnh sửa nội dung sẽ dùng để tạo kết quả.</p>
-      <label>Prompt tổng hợp<textarea id="generationPrompt" rows="9" required></textarea></label>
+      <label>Prompt<textarea id="generationPrompt" rows="9" required></textarea></label>
       <section id="generationEncoderPrompts" class="encoder-prompts" aria-label="Prompt theo bộ mã hóa" aria-live="polite"></section>
       <label>Negative prompt<textarea id="generationNegativePrompt" rows="4"></textarea></label>
       <p>Lần tạo này dùng nội dung đã xác nhận và không tự thử lại với prompt khác.</p>
@@ -125,3 +125,88 @@
     <div class="button-row"><button id="anatomyPartsSave" class="primary" type="button">Lưu danh sách</button><button id="anatomyPartsReset" type="button">Khôi phục mặc định</button></div>
     <p id="anatomyPartsStatus" role="status" aria-live="polite"></p>
   </dialog>
+<dialog id="clothEditor" aria-labelledby="clothTitle">
+  <div class="clothHelpHeader">
+    <h2 id="clothTitle">Vùng bảo vệ trang phục</h2>
+    <button type="button" id="clothToolbarToggle" aria-keyshortcuts="Tab" aria-expanded="true">Ẩn công cụ (Tab)</button>
+    <button type="button" id="clothFullscreen" aria-keyshortcuts="F11" aria-pressed="false">Toàn màn hình (F11)</button>
+    <button type="button" id="clothHelpOpen" aria-haspopup="dialog" aria-controls="clothHelp" aria-keyshortcuts="?">Phím tắt (?)</button>
+  </div>
+  <p>Có thể chỉnh cả vùng xanh ngọc và lõi xanh lam. Chỉ vùng Giữ nguyên tô thủ công (màu vàng) bị khóa.</p>
+  <div class="clothRow">
+    <button id="clothAdd" type="button" aria-pressed="true" aria-keyshortcuts="B">Tô thêm (B)</button>
+    <button id="clothErase" type="button" aria-pressed="false" aria-keyshortcuts="E">Bớt vùng (E)</button>
+    <label>Cỡ cọ <input type="range" id="clothSize" aria-keyshortcuts="[ ]" title="[ giảm, ] tăng cỡ cọ" min="2" max="160" value="28"><output id="clothPixels">28 px</output></label>
+    <label>Độ mờ <input type="range" id="clothAlpha" aria-keyshortcuts="Shift+[ Shift+]" title="Shift + [ giảm, Shift + ] tăng độ mờ" min="0" max="100" value="55"><output id="clothAlphaValue" for="clothAlpha">55%</output></label>
+    <button id="clothUndo" type="button" aria-keyshortcuts="Control+Z" title="Hoàn tác (Ctrl + Z)">Hoàn tác</button>
+    <button id="clothRedo" type="button" aria-keyshortcuts="Control+Y" title="Làm lại (Ctrl + Y)">Làm lại</button>
+    <button id="clothReset" type="button" aria-keyshortcuts="R">Về nhận diện gốc (R)</button>
+  </div>
+  <div class="clothRow" role="group" aria-label="Điều khiển khung nhìn">
+    <button id="clothZoomOut" type="button" aria-keyshortcuts="-" title="Thu nhỏ (-)" aria-label="Thu nhỏ">−</button>
+    <output id="clothZoomLevel" aria-label="Mức phóng so với vừa khung">100%</output>
+    <button id="clothZoomIn" type="button" aria-keyshortcuts="+" title="Phóng to (+)" aria-label="Phóng to">+</button>
+    <button id="clothActual" type="button" aria-keyshortcuts="End" aria-pressed="false" title="Kích thước thực (End)">1:1 (End)</button>
+    <button id="clothCenter" type="button" aria-keyshortcuts="Home" title="Căn giữa và giữ nguyên mức zoom">Căn giữa (Home)</button>
+    <button id="clothFit" type="button" aria-keyshortcuts="F" title="Vừa khung (F)">Vừa khung (F)</button>
+    <button id="clothPan" type="button" aria-pressed="false" aria-keyshortcuts="H">Di chuyển ảnh (H)</button>
+    <small>Giữ Space để xem ảnh gốc · Kéo chuột trái để tô · Kéo chuột phải để xóa · [ / ] hoặc Ctrl + cuộn để đổi cỡ cọ · Shift + [ / ] hoặc Shift + cuộn để đổi độ mờ · Cuộn để zoom tại con trỏ · Alt + kéo hoặc kéo bằng nút giữa để di chuyển</small>
+  </div>
+  <div id="clothFrame"><canvas id="clothView" aria-label="Tô để chỉnh vùng bảo vệ"></canvas></div>
+  <div class="clothRow"><small id="clothStats" role="status"></small>
+    <button type="button" id="clothCancel" aria-keyshortcuts="Escape">Hủy (Esc)</button>
+    <button type="button" id="clothApply" class="primary" aria-keyshortcuts="Enter">Áp dụng (Enter)</button>
+  </div>
+</dialog>
+<dialog id="clothHelp" aria-labelledby="clothHelpTitle">
+  <div class="clothHelpHeader">
+    <h2 id="clothHelpTitle">Phím tắt và thao tác chuột</h2>
+    <button type="button" id="clothHelpClose" autofocus>Đóng (Esc)</button>
+  </div>
+  <div class="clothHelpGrid">
+    <section><h3>Công cụ và cỡ cọ</h3>
+      <dl>
+        <dt>B</dt><dd>Tô thêm</dd>
+        <dt>E</dt><dd>Bớt vùng</dd>
+        <dt>H</dt><dd>Di chuyển ảnh</dd>
+        <dt>[ / ]</dt><dd>Giảm / tăng cỡ cọ 2 px</dd>
+        <dt>Shift + [ / ]</dt><dd>Giảm / tăng độ mờ 5 điểm phần trăm</dd>
+      </dl>
+    </section>
+    <section><h3>Khung nhìn</h3>
+      <dl>
+        <dt>+ / −</dt><dd>Phóng to / thu nhỏ, kể cả trên bàn phím số</dd>
+        <dt>End</dt><dd>Kích thước thực · 1 pixel ảnh bằng 1 pixel CSS</dd>
+        <dt>Home</dt><dd>Căn giữa ảnh, giữ nguyên mức zoom</dd>
+        <dt>F</dt><dd>Vừa khung và căn giữa</dd>
+        <dt>Ctrl + Home<br>Ctrl + End</dt><dd>Khi phóng to, đến mép trên / dưới ảnh và giữ nguyên vị trí ngang.</dd>
+        <dt>Page Up / Page Down</dt><dd>Khi phóng to, dịch ảnh lên / xuống một khung nhìn.</dd>
+        <dt>Shift + Page Up<br>Shift + Page Down</dt><dd>Khi phóng to, dịch ảnh sang trái / phải một khung nhìn.</dd>
+        <dt>← ↑ → ↓</dt><dd>Khi phóng to, dịch ảnh 32 px. Giữ Ctrl để dịch 1 px hoặc Shift để dịch 96 px.</dd>
+        <dt>F11</dt><dd>Bật hoặc tắt toàn màn hình</dd>
+        <dt>Tab</dt><dd>Ẩn hoặc hiện các thanh công cụ</dd>
+        <dt>Giữ Space</dt><dd>Ẩn lớp phủ để xem ảnh gốc</dd>
+        <dt>?</dt><dd>Mở hoặc đóng bảng này (Shift + / trên bàn phím US)</dd>
+      </dl>
+    </section>
+    <section><h3>Chỉnh sửa và lưu</h3>
+      <dl>
+        <dt>Ctrl + Z</dt><dd>Hoàn tác</dd>
+        <dt>Ctrl + Y</dt><dd>Làm lại</dd>
+        <dt>R</dt><dd>Về nhận diện gốc, giữ vùng khóa thủ công</dd>
+        <dt>Enter</dt><dd>Áp dụng thay đổi</dd>
+        <dt>Esc</dt><dd>Đóng trợ giúp hoặc thoát toàn màn hình trước khi hủy chỉnh sửa.</dd>
+      </dl>
+    </section>
+    <section><h3>Thao tác chuột</h3>
+      <dl>
+        <dt>Kéo chuột trái</dt><dd>Dùng công cụ đang chọn</dd>
+        <dt>Kéo chuột phải</dt><dd>Xóa nhanh khi dùng cọ</dd>
+        <dt>Alt + kéo trái<br>hoặc kéo nút giữa</dt><dd>Di chuyển ảnh</dd>
+        <dt>Cuộn</dt><dd>Zoom tại con trỏ</dd>
+        <dt>Ctrl + cuộn</dt><dd>Đổi cỡ cọ</dd>
+        <dt>Shift + cuộn</dt><dd>Đổi độ mờ lớp phủ</dd>
+      </dl>
+    </section>
+  </div>
+</dialog>

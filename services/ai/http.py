@@ -60,6 +60,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {
                 "ok": True,
                 "revision": SOURCE_REVISION,
+                "objectRemovalVersion": 36,
                 "outpaintVersion": 2,
                 "newImageVersion": 2,
                 "enhanceVersion": 1,
@@ -97,7 +98,7 @@ class Handler(BaseHTTPRequestHandler):
     @trusted_request(PORT)
     @serialized_inference
     def do_POST(self):
-        if self.path not in ("/catalog-token-preview", "/prepare-restart", "/cancel-restart", "/manual-cutout", "/character-regenerate", "/character-analyze", "/character-preview", "/character-render", "/anatomy-preview", "/anatomy-inpaint", "/makeup-compare", "/makeup-reference", "/makeup", "/makeup-analyze", "/enhance", "/new-image-plan", "/sd35-conditioned-generate", "/outpaint", "/inpaint-prompts", "/segment", "/analyze-people", "/auto-mask", "/preprocess-garment", "/validate-product-reference", "/qualify-product-reference", "/normalize-garment-reference", "/catvton-reference-matrix", "/catvton-dedicated-mask-matrix", "/catvton-retry-matrix", "/catvton-color-audit", "/catvton-geometry-audit", "/chroma-smoke", "/chroma-generate", "/qwen-depth-generate", "/inpaint", "/tryon", "/batch-tryon", "/regression-audit", "/cancel-job", "/job-status", "/resume-job", "/benchmark", "/lora-configure", "/lora-ab-test", "/lora-ab-matrix", "/lora-strength-matrix", "/texture-recovery-matrix", "/structural-refine-matrix", "/effective-step-matrix", "/hybrid-tryon-compare", "/detect-regions", "/adetailer-refine", "/sdxl-conditioned-generate"):
+        if self.path not in ("/catalog-token-preview", "/prepare-restart", "/cancel-restart", "/manual-cutout", "/character-regenerate", "/character-analyze", "/character-preview", "/character-render", "/anatomy-preview", "/anatomy-inpaint", "/makeup-compare", "/makeup-reference", "/makeup", "/makeup-analyze", "/enhance", "/new-image-plan", "/sd35-conditioned-generate", "/outpaint", "/clothing-preview", "/inpaint-prompts", "/segment", "/analyze-people", "/auto-mask", "/preprocess-garment", "/validate-product-reference", "/qualify-product-reference", "/normalize-garment-reference", "/catvton-reference-matrix", "/catvton-dedicated-mask-matrix", "/catvton-retry-matrix", "/catvton-color-audit", "/catvton-geometry-audit", "/chroma-smoke", "/chroma-generate", "/qwen-depth-generate", "/inpaint", "/tryon", "/batch-tryon", "/regression-audit", "/cancel-job", "/job-status", "/resume-job", "/benchmark", "/lora-configure", "/lora-ab-test", "/lora-ab-matrix", "/lora-strength-matrix", "/texture-recovery-matrix", "/structural-refine-matrix", "/effective-step-matrix", "/hybrid-tryon-compare", "/detect-regions", "/adetailer-refine", "/sdxl-conditioned-generate"):
             return self.reply(404, {"ok": False, "error": "Không tìm thấy endpoint"})
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -133,12 +134,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, cutout(body, ROOT, birefnet_mask))
             if self.path == "/new-image-plan":
                 return self.reply(200, new_image_plan(body))
+            if self.path == "/clothing-preview":
+                from PIL import Image, ImageOps
+                from services.ai.imaging.segmentation import safe_sample, encode_image
+                from services.ai.models.removal import clothing_layers
+                with Image.open(safe_sample(str(body.get("sampleId", "")))) as image:
+                    source = ImageOps.exif_transpose(image).convert("RGB")
+                auto, core = clothing_layers(source, ROOT)
+                return self.reply(200, dict(ok=True, mask=encode_image(auto), core=encode_image(core)))
             if self.path == "/inpaint-prompts":
                 entry = inpaint_model_entry(str(body.get('modelId') or '') or None)
                 path = Path(entry['path']) if entry else INPAINT_MODEL
                 if not path.is_absolute():
                     path = ROOT / path
                 architecture = detect_inpaint_architecture(path, entry.get('architecture') if entry else None)
+                if architecture == "powerpaint":
+                    path = path / "realisticVisionV60B1_v51VAE"
                 resolved = resolve_inpaint_prompts(body, architecture, resolved_inpaint_profile(entry, architecture))
                 from services.ai.prompting.limits import preview_encoder_prompts
                 try:

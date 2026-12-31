@@ -1,7 +1,7 @@
 """Reproducible paired, synthetic removal benchmark. No photos or people required.
 
 Creates 40 cases with known clean backgrounds. Runs the real inpaint orchestration
-for both installed model families. Ground-truth errors are diagnostics, not a
+for the configured Qwen model. Ground-truth errors are diagnostics, not a
 claim of photographic quality. Reruns resume completed cases.
 """
 import argparse
@@ -97,7 +97,13 @@ def run(args):
         selected_cases = cases if args.limit >= len(cases) else [cases[int(i)] for i in np.linspace(0, len(cases)-1, max(1,args.limit))]
         for case in selected_cases:
             report_path = OUT/f'{model_id}-{case["id"]}.json'
-            if report_path.exists() and not args.force: continue
+            if report_path.exists() and not args.force:
+                saved=json.loads(report_path.read_text(encoding="utf-8"))
+                config=dict(resolution=args.resolution,steps=args.steps,guidance=guidance,tiles=args.tiles,memory=args.adaptive_memory)
+                if saved.get("revision")!=service.SOURCE_REVISION or saved.get("config")!=config:
+                    raise ValueError("Thư mục đã có cấu hình khác. Dùng --output mới hoặc --force.")
+                if "maskedMAE" in saved:
+                    continue
             started = time.perf_counter()
             folder = DATA/case['id']; mask = Image.open(folder/'mask.png').convert('L')
             request = dict(sampleId=case['source'], editableMask=service.encode_image(mask),
@@ -106,6 +112,8 @@ def run(args):
                 seed=case['seed'], steps=args.steps, strength=strength, guidance=guidance,
                 maxSide=args.resolution, count=1, expand=24, blur=16, cropPadding=96,
                 autoRetry=False, semanticCheck=False, livePreview=False,
+                removalSurface='auto', removalEngine='locked',
+                garmentStructure={'enabled':True}, tileRemoval=args.tiles, adaptiveMemory=args.adaptive_memory,
                 jobId=f'object-benchmark-{model_id}-{case["id"]}')
             try:
                 result = service.inpaint(request)
@@ -115,10 +123,13 @@ def run(args):
                 clean = Image.open(folder/'clean.png').convert('RGB')
                 composite = Image.open(run_dir/'editable_mask.png').convert('L')
                 report = {'case':case, 'model':model_id, 'revision':service.SOURCE_REVISION, 'directory':str(run_dir.relative_to(ROOT)),
+                          'quality':result['results'][0]['removalCheck'].get('quality'),
+                          'timings':result['results'][0]['timings'],
                           'settings':result['effectiveSettings'], 'regionCount':result['regionCount'],
                           **measure(clean,source,image,mask,composite)}
             except Exception as error:
                 report = {'case':case,'model':model_id,'error':str(error)}
+            report['config']=dict(resolution=args.resolution,steps=args.steps,guidance=guidance,tiles=args.tiles,memory=args.adaptive_memory)
             report['seconds'] = round(time.perf_counter()-started,3)
             report_path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
             print(json.dumps({k:report.get(k) for k in ['model','maskedMAE','outsideMaxDifference','seconds','error']} | {'case':case['id']}),flush=True)
@@ -138,6 +149,8 @@ def run(args):
 
 if __name__ == '__main__':
     parser=argparse.ArgumentParser()
+    parser.add_argument('--tiles',action='store_true')
+    parser.add_argument('--adaptive-memory',action='store_true')
     parser.add_argument('--prepare-only',action='store_true')
     parser.add_argument('--model',choices=['qwen-image-controlnet-inpainting'])
     parser.add_argument('--limit',type=int,default=40)

@@ -10,6 +10,27 @@ async function main(){
     const url=`http://127.0.0.1:${port}`;
     async function post(route,body,headers={}){return fetch(url+route,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});}
     const initial=await (await fetch(url+'/api/prompts')).json();assert(initial.ok);
+    for(const preservationPrompt of ['Keep lighting.','']){
+      const saved=await (await post('/api/processing-modes',{preservationPrompt})).json();
+      assert.equal(saved.preservationPrompt,preservationPrompt);
+      assert.equal((await (await fetch(url+'/api/processing-modes')).json()).preservationPrompt,preservationPrompt);
+    }
+    assert.equal((await post('/api/processing-modes',{preservationPrompt:42})).status,400);
+    for(const negativePrompt of ['blur, artifacts','']){
+      const saved=await (await post('/api/processing-modes',{negativePrompt})).json();
+      assert.equal(saved.negativePrompt,negativePrompt);
+      const loaded=await (await fetch(url+'/api/processing-modes')).json();
+      assert.equal(loaded.negativePrompt,negativePrompt);
+      assert.equal(loaded.preservationPrompt,'');
+    }
+    assert.equal((await post('/api/processing-modes',{negativePrompt:42})).status,400);
+    for(const [objectId,description] of [['glasses','Remove glasses.'],['hat','']]){
+      const saved=await (await post('/api/processing-modes',{objectId,description})).json();
+      assert.equal(saved.description,description);
+    }
+    const loaded=await (await fetch(url+'/api/processing-modes')).json();
+    assert.deepEqual(loaded.descriptions,{glasses:'Remove glasses.',hat:''});
+    assert.equal((await post('/api/processing-modes',{objectId:'hat',description:42})).status,400);
     const script=await (await fetch(url+'/api/prompts.js')).text();const context={window:{}};vm.runInNewContext(script,context);assert(context.window.ATELIER_PROMPTS.presets.glasses);
     const html=await (await fetch(url)).text();assert(html.indexOf('/api/prompts.js')<html.indexOf('/app.js'));
     const items=structuredClone(initial.catalog.library);items[0].text='Updated shared library';

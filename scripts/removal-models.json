@@ -1,0 +1,87 @@
+[
+  {
+    "id": "big-lama",
+    "architecture": "lama",
+    "name": "Big-LaMa · Xóa nhanh",
+    "textEncoder": "none",
+    "files": {
+      "big-lama.pt": [
+        205669692,
+        "344c77bbcb158f17dd143070d1e789f38a66c04202311ae3a258ef66667a9ea9"
+      ]
+    },
+    "url": "https://github.com/Sanster/models/releases/download/add_big_lama/big-lama.pt",
+    "kind": "inpaint",
+    "path": "models/inpainting/big-lama"
+  },
+  {
+    "id": "powerpaint-v2-1",
+    "architecture": "powerpaint",
+    "name": "PowerPaint V2.1 · Xóa nâng cao",
+    "textEncoder": "clip",
+    "files": {
+      "PowerPaint_Brushnet/diffusion_pytorch_model.safetensors": [
+        3544366408,
+        "530f2886ef5bcdf199269ec344155a517639ba64219b85eeb23fd86aab93147f"
+      ],
+      "PowerPaint_Brushnet/pytorch_model.bin": [
+        492401329,
+        "73709b4360ca06ef990a67d090e8d81a4310943d67a88845653fc4e9f7f26b65"
+      ],
+      "realisticVisionV60B1_v51VAE/feature_extractor/preprocessor_config.json": [
+        468,
+        "5df7e578c37e907a431daf47fd592fc49fa50d23ed4c41285a0a34a58a9d2e06"
+      ],
+      "realisticVisionV60B1_v51VAE/model_index.json": [
+        629,
+        "fad1e899c73b281617bbd71c5a2c4cd48ff0b4aecb87b9fcc505f3f0d01fb465"
+      ],
+      "realisticVisionV60B1_v51VAE/scheduler/scheduler_config.json": [
+        379,
+        "5b2ecb7c5ffe47b9f6c701c1e08355bbdc3e5a2554e3c021afebcbaeade106f6"
+      ],
+      "realisticVisionV60B1_v51VAE/text_encoder/config.json": [
+        560,
+        "8d0235715cdd6e7d462d9af4ed17758f72929eed171a5119ab5d014965a10310"
+      ],
+      "realisticVisionV60B1_v51VAE/text_encoder/pytorch_model.bin": [
+        492304313,
+        "ccf6d26500a883b3e7227d2f10292bee7fe078f26cb1afef46eee26252805f0b"
+      ],
+      "realisticVisionV60B1_v51VAE/tokenizer/merges.txt": [
+        524619,
+        "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a"
+      ],
+      "realisticVisionV60B1_v51VAE/tokenizer/special_tokens_map.json": [
+        588,
+        "2cdb3b8331a60c92fc1e55a13e9fd61fd2293c5a51275fdcccd62b780052530e"
+      ],
+      "realisticVisionV60B1_v51VAE/tokenizer/tokenizer_config.json": [
+        705,
+        "6bdcee9ccce2a16ca2b4c0c5ed00b42c50ea225f4472a8c4c1e963a2902c2881"
+      ],
+      "realisticVisionV60B1_v51VAE/tokenizer/vocab.json": [
+        1059962,
+        "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349"
+      ],
+      "realisticVisionV60B1_v51VAE/unet/config.json": [
+        1784,
+        "60095133023e7535eb92a334c86d5a1d17d11b0038df02cd81cde88f9ed58a0d"
+      ],
+      "realisticVisionV60B1_v51VAE/unet/diffusion_pytorch_model.bin": [
+        3438354725,
+        "c8dac118ff5749ca65298f1546ec23d3fec876cded41f9559fcd863e30d969f4"
+      ],
+      "realisticVisionV60B1_v51VAE/vae/config.json": [
+        606,
+        "f4cbaf7e77439edf3860f15622d0c3db6e7c5ce3c716de8eca585d8a7d938425"
+      ],
+      "realisticVisionV60B1_v51VAE/vae/diffusion_pytorch_model.bin": [
+        334707473,
+        "9428a7d3cab924439bbba9f2c3e5128d466f9dffd9c12ed7098ae288a5bfe8bd"
+      ]
+    },
+    "kind": "inpaint",
+    "path": "models/inpainting/powerpaint-v2-1"
+  }
+]

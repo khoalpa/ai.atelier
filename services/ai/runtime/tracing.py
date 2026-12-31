@@ -37,8 +37,8 @@ def traced_pipeline_call(pipe, **kwargs):
         pipe.prompt_template_encode_start_idx=policy['wrapperDropTokens']
     if policy and 'max_sequence_length' in inspect.signature(pipe.__call__).parameters:
         kwargs.setdefault('max_sequence_length', policy['maxSequenceLength'])
-    # CLIP vision encoders remain valid. Only CLIP text tokenizers are banned.
-    if any('clip' in type(getattr(pipe, name, None)).__name__.lower()
+    allowed = getattr(pipe, '_atelier_clip_task', None) in ('sd35', 'realvis', 'idm-vton')
+    if not allowed and any('clip' in type(getattr(pipe, name, None)).__name__.lower()
            for name in ('tokenizer', 'tokenizer_2', 'tokenizer_3')):
         raise RuntimeError('Tác vụ dùng token CLIP đã bị loại vĩnh viễn. Hãy dùng pipeline T5.')
     prompt_cache = kwargs.pop('_prompt_cache', None)

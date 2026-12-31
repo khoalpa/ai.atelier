@@ -45,7 +45,7 @@ def render(directory):
 
 
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument('--base',default='http://127.0.0.1:47860');ap.add_argument('--models',nargs='+',default=['flux-2-klein-4b','sd35-medium','flux-chroma1-hd']);ap.add_argument('--limit',type=int,default=1);ap.add_argument('--seeds',nargs='+',type=int,default=BENCHMARK['newImageSeeds']);ap.add_argument('--profiles',nargs='+',default=['baseline','candidate']);ap.add_argument('--output',default='workspace/diagnostics/new-image-quality');ap.add_argument('--render-only',action='store_true');args=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument('--base',default='http://127.0.0.1:47860');ap.add_argument('--models',nargs='+',default=['flux-2-klein-4b','flux-chroma1-hd']);ap.add_argument('--limit',type=int,default=1);ap.add_argument('--seeds',nargs='+',type=int,default=BENCHMARK['newImageSeeds']);ap.add_argument('--profiles',nargs='+',default=['baseline','candidate']);ap.add_argument('--output',default='workspace/diagnostics/new-image-quality');ap.add_argument('--render-only',action='store_true');args=ap.parse_args()
     directory=ROOT/args.output;directory.mkdir(parents=True,exist_ok=True)
     if not args.render_only:
         for model in args.models:

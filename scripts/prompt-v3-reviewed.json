@@ -1,0 +1,21 @@
+{
+  "portrait": {
+    "composition": "The person looks out of the photograph toward the LEFT. Open space in front of the face on the left side of the photograph",
+    "style": "Realistic editorial portrait photography with natural skin detail",
+    "lighting": "Soft daylight from the left illuminates the face. The subject gazes toward the light"
+  },
+  "cinematic": {
+    "composition": "A wide shot with a single clear focal point, the entire subject visible against a simple background",
+    "style": "Full-frame location photography",
+    "lighting": "One isolated light source casts a single pool of light. Surrounding areas fade into darkness. Wet surfaces reflect only that light",
+    "color": "Deep shadows and restrained cinematic color"
+  },
+  "architecture": {
+    "composition": "Wide architectural view, straight verticals and consistent perspective. Furniture stands firmly on the floor with visible supports and natural contact shadows",
+    "materials": "Realistic material textures at consistent scale"
+  },
+  "illustration": {
+    "style": "Hand-drawn editorial illustration with simple continuous outlines and natural proportions",
+    "composition": "Separate the complete silhouettes of the main figures against an open area. Background details stay behind the figures"
+  }
+}

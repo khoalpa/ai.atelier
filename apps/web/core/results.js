@@ -166,11 +166,11 @@ function showGenerationResult(state){
 function presentStudioResults(sourceUrl,selectedUrl=''){
   const tray=deps.$('studioResultsTray'),filmstrip=deps.$('studioResultsFilmstrip'),cards=[...deps.$('resultsGrid').querySelectorAll('.result-card')];if(!tray||!filmstrip||!cards.length)return;
   const results=cards.map((card,index)=>{const image=card.querySelector('img'),button=card.querySelector('[data-seed]'),description=card.querySelector('p')?.innerText||'';return {index,src:image?.getAttribute('src')||'',alt:image?.alt||`Phương án ${index}`,seed:button?.dataset.seed||'',description};}).filter((item)=>item.src);
-  const candidates=results.filter((item)=>item.index>0);studioSelectedResult='';studioPendingResult='';studioViewingResult='';window.AtelierStore?.set({selectedResult:''});tray.hidden=false;deps.$('studioResultsMeta').textContent=`Đã tạo xong ${candidates.length} phương án · hãy xem và chọn kết quả cuối`;
+  const candidates=results.filter((item)=>item.index>0&&!cards[item.index].hasAttribute("data-structure-preview"));studioSelectedResult='';studioPendingResult='';studioViewingResult='';window.AtelierStore?.set({selectedResult:''});tray.hidden=false;deps.$('studioResultsMeta').textContent=`Đã tạo xong ${candidates.length} phương án · hãy xem và chọn kết quả cuối`;
   filmstrip.innerHTML=candidates.map((item,position)=>`<article class="studio-result-thumb" data-tray-index="${item.index}"><button class="studio-result-preview" type="button" aria-label="Xem phương án ${position+1}"><img src="${deps.escapeHtml(item.src)}" alt="${deps.escapeHtml(item.alt)}"></button><div class="studio-result-thumb-copy"><span><strong>Phương án ${position+1}</strong><small>${item.seed?`Seed ${deps.escapeHtml(item.seed)}`:deps.escapeHtml(item.description.split('\n')[0]||'Kết quả mới')}</small></span><span class="studio-selected-mark">✓</span></div><button type="button" data-tray-select ${item.seed?'':'disabled'}>Chọn phương án</button></article>`).join('');
   const titleFor=(item)=>`Phương án ${Math.max(1,candidates.indexOf(item)+1)}`;
   const updateSelection=()=>{const confirmed=candidates.find((item)=>item.src===studioSelectedResult),pending=candidates.find((item)=>item.src===studioPendingResult),viewing=candidates.find((item)=>item.src===studioViewingResult),status=deps.$('studioFocusStatus'),summary=deps.$('studioSelectionSummary');for(const node of filmstrip.querySelectorAll('.studio-result-thumb')){const item=results.find((entry)=>entry.index===Number(node.dataset.trayIndex)),selected=item?.src===studioSelectedResult,staged=item?.src===studioPendingResult&&!selected;node.classList.toggle('is-selected',selected);node.classList.toggle('is-pending',staged);const button=node.querySelector('[data-tray-select]');if(button)button.textContent=selected?'✓ Kết quả cuối':staged?'Chờ xác nhận':'Chọn phương án';}const viewingConfirmed=viewing&&viewing.src===studioSelectedResult,viewingPending=viewing&&viewing.src===studioPendingResult&&!viewingConfirmed;status.className=viewingConfirmed?'is-confirmed':viewingPending?'is-pending':'';status.textContent=viewingConfirmed?'✓ Đã chọn làm kết quả cuối':viewingPending?'Chờ xác nhận':'Đang xem · Chưa chọn';deps.$('studioChooseResult').disabled=!viewing||viewingConfirmed;deps.$('studioChooseResult').textContent=viewingConfirmed?'✓ Đã chọn làm kết quả cuối':viewingPending?'Đã chọn · xác nhận bên phải':'Chọn làm kết quả cuối';summary.className=`studio-selection-summary ${pending?'is-pending':confirmed?'is-confirmed':''}`;deps.$('studioSelectionState').textContent=pending?'LỰA CHỌN CHỜ XÁC NHẬN':confirmed?'ĐÃ XÁC NHẬN KẾT QUẢ CUỐI':'CHƯA CHỌN KẾT QUẢ CUỐI';deps.$('studioSelectionTitle').textContent=pending?titleFor(pending):confirmed?titleFor(confirmed):'Hãy chọn phương án phù hợp';deps.$('studioSelectionHint').textContent=pending?'Xem lại ảnh rồi xác nhận để hoàn tất lựa chọn.':confirmed?'Bạn vẫn có thể xem hoặc đổi sang phương án khác.':'Bạn có thể xem các ảnh khác mà không làm mất lựa chọn.';deps.$('studioConfirmResult').disabled=!pending;deps.$('studioConfirmResult').textContent=confirmed&&!pending?'✓ Đã xác nhận':'Xác nhận kết quả cuối';deps.$('studioSendToReview').disabled=!confirmed;refreshContinuationActions();};
-  const focus=(item)=>{if(!item?.src)return;studioViewingResult=item.src;deps.$('studioCompareBefore').src=cards[item.index].dataset.sourceUrl||sourceUrl;deps.$('studioCompareAfter').src=item.src;deps.$('studioCompareAfterWrap').style.clipPath=`inset(0 ${100-Number(deps.$('studioCompareSlider').value)}% 0 0)`;deps.$('studioCompareStage').hidden=false;const title=titleFor(item),description=item.description.split('\n')[0]||'Kết quả chỉnh sửa mới';deps.$('studioFocusTitle').textContent=title;deps.$('studioFocusDescription').textContent=description;deps.$('studioActionTitle').textContent=title;deps.$('studioActionDescription').textContent=description;deps.$('studioDownloadResult').href=item.src;deps.$('studioDownloadResult').download=`ai-atelier-phuong-an-${Math.max(1,candidates.indexOf(item)+1)}.png`;for(const node of filmstrip.querySelectorAll('.studio-result-thumb'))node.classList.toggle('is-viewing',Number(node.dataset.trayIndex)===item.index);if(typeof syncOutpaintContextActions==='function')syncOutpaintContextActions(cards[item.index]);window.Character?.resultActions?.(cards[item.index]);syncResidueAction(cards[item.index],item.src);updateSelection();};
+  const focus=(item)=>{if(!item?.src)return;studioViewingResult=item.src;deps.$('studioCompareBefore').src=cards[item.index].dataset.sourceUrl||sourceUrl;deps.$('studioCompareAfter').src=item.src;deps.$('studioCompareAfterWrap').style.clipPath=`inset(0 ${100-Number(deps.$('studioCompareSlider').value)}% 0 0)`;deps.$('studioCompareStage').hidden=false;const title=titleFor(item),description=item.description.split('\n')[0]||'Kết quả chỉnh sửa mới';deps.$('studioFocusTitle').textContent=title;deps.$('studioFocusDescription').textContent=description;deps.$('studioActionTitle').textContent=title;deps.$('studioActionDescription').textContent=description;deps.$('studioDownloadResult').href=item.src;deps.$('studioDownloadResult').download=`ai-atelier-phuong-an-${Math.max(1,candidates.indexOf(item)+1)}.png`;for(const node of filmstrip.querySelectorAll('.studio-result-thumb'))node.classList.toggle('is-viewing',Number(node.dataset.trayIndex)===item.index);if(typeof syncOutpaintContextActions==='function')syncOutpaintContextActions(cards[item.index]);window.Character?.resultActions?.(cards[item.index]);syncResidueAction(cards[item.index],item.src);globalThis.RemovalReview?.focus(cards[item.index]);updateSelection();};
   const stage=(item)=>{if(!item?.seed)return;if(item.src===studioSelectedResult){studioPendingResult='';focus(item);return;}studioPendingResult=item.src;focus(item);updateSelection();};
   for(const card of filmstrip.querySelectorAll('[data-tray-index]')){const item=results.find((entry)=>entry.index===Number(card.dataset.trayIndex));card.querySelector('.studio-result-preview')?.addEventListener('click',()=>focus(item));card.querySelector('[data-tray-select]')?.addEventListener('click',()=>stage(item));}
   deps.$('studioChooseResult').onclick=()=>stage(candidates.find((item)=>item.src===studioViewingResult));
@@ -191,8 +191,8 @@ function syncResidueAction(card, url){
   button.onclick=()=>continueFromSelectedResult('enhance',undefined,{url,directory:currentRunDirectory});
 }
 
-async function continueFromSelectedResult(nextMode,branchParentId,residue){
-  const selected=residue?.url||studioPendingResult||studioSelectedResult;
+async function continueFromSelectedResult(nextMode,branchParentId,residue,repair){
+  const selected=repair?.url||residue?.url||studioPendingResult||studioSelectedResult;
   if(!selected)return deps.setMessage('Hãy chọn một phương án trước khi chỉnh sửa tiếp.','error');
   if(!['inpaint','tryon','outpaint','enhance','makeup','character'].includes(nextMode))return;
   if(deps.activeJobId&&!['completed','failed','cancelled','restart-required'].includes(deps.activityState?.status))return deps.setMessage('Hãy đợi tác vụ đang chạy hoàn tất trước khi chỉnh sửa tiếp.','error');
@@ -210,7 +210,7 @@ async function continueFromSelectedResult(nextMode,branchParentId,residue){
     const selectedCard=[...deps.$('resultsGrid').querySelectorAll('.result-card')].find(card=>card.querySelector('img')?.getAttribute('src')===selected);
     const branchSource=branchParentId||selectedCard?.querySelector('[data-seed]')?.dataset.sampleId||deps.current?.id;
     await deps.uploadSourceImage(new File([blob],name,{type:blob.type}));
-    if(window.StudioGuidance&&branchSource)await window.StudioGuidance.recordBranch({sourceId:branchSource,childId:deps.current.id,result:url,task:residue?'inpaint':selectedCard?.querySelector('[data-seed]')?.dataset.task||nextMode}).catch(error=>{historyWarning=` Chưa lưu được lịch sử: ${error.message}`;});
+    if(window.StudioGuidance&&branchSource)await window.StudioGuidance.recordBranch({sourceId:branchSource,childId:deps.current.id,result:url,task:residue||repair?'inpaint':selectedCard?.querySelector('[data-seed]')?.dataset.task||nextMode}).catch(error=>{historyWarning=` Chưa lưu được lịch sử: ${error.message}`;});
     if(deps.activityState?.jobId)deps.dismissedProgressJobs.add(deps.activityState.jobId);
     for(const id of ['activityCenter','editorLiveProgress','chromaLiveProgress','editorPromptTrace','chromaPromptTrace']){
       const panel=deps.$(id);if(panel)panel.hidden=true;
@@ -220,8 +220,9 @@ async function continueFromSelectedResult(nextMode,branchParentId,residue){
     window.AtelierStore?.set({selectedResult:''});
     if(deps.activeJobId)deps.setActiveJob(null);
     deps.setStudioMode(nextMode);deps.setTool('add');
+    if(repair)await globalThis.RemovalReview.restoreRegion(repair);
     if(residue)window.ImageEnhancement.openResidue(deps.outputUrl(residue.directory+'/removal_mask.png'));
-    deps.setMessage(`Đã dùng phương án đã chọn làm ảnh nguồn mới. ${residue?'Tô sát vệt sót, rồi xem thử ở 100%.':nextMode==='character'?'Nhận diện nhân vật rồi chọn tư thế hoặc biểu cảm.':nextMode==='makeup'?'Nhận diện khuôn mặt và chọn phong cách trang điểm.':nextMode==='enhance'?'Chọn cách cải thiện và xem thử một vùng.':nextMode==='outpaint'?'Chọn khung mở rộng mới.':nextMode==='inpaint'?'Chọn vùng cần xóa.':'Chọn trang phục và vùng cần thay.'}${historyWarning}`,historyWarning?'error':'success');
+    deps.setMessage(`Đã dùng phương án đã chọn làm ảnh nguồn mới. ${repair?'Kiểm tra vùng đỏ trước khi chạy lại.':residue?'Tô sát vệt sót, rồi xem thử ở 100%.':nextMode==='character'?'Nhận diện nhân vật rồi chọn tư thế hoặc biểu cảm.':nextMode==='makeup'?'Nhận diện khuôn mặt và chọn phong cách trang điểm.':nextMode==='enhance'?'Chọn cách cải thiện và xem thử một vùng.':nextMode==='outpaint'?'Chọn khung mở rộng mới.':nextMode==='inpaint'?'Chọn vùng cần xóa.':'Chọn trang phục và vùng cần thay.'}${historyWarning}`,historyWarning?'error':'success');
   }catch(error){deps.setMessage(error.message,'error');}
   finally{if(residue)deps.$('studioRemoveResidue').disabled=false;refreshContinuationActions();}
 }
@@ -261,6 +262,25 @@ function studioResultInstructionsDirty(){
 function showStudioResultInstructions(){
   const field=deps.$('inpaintFillModePrompt');if(!field)return;
   const id=deps.$('inpaintFillMode').value,mode=studioResultModes.find(mode=>mode.id===id);
+  const hint=deps.$('inpaintFillModeHint');
+  const fill=deps.$('inpaintFillMode');
+  if(fill.dataset.runningMode){
+    fill.value=fill.dataset.runningMode;
+    hint.textContent=fill.dataset.runningPrompt;
+    field.value=fill.dataset.runningPrompt;
+    field.disabled=deps.$('saveInpaintFillModePrompt').disabled=true;
+    deps.$('inpaintFillModePromptStatus').textContent='Đang dùng hướng dẫn đã xác nhận cho lượt chạy này.';
+    return;
+  }
+  if(id==='restore_person'){
+    const message='Tô riêng vật che khuất. Trang phục nhận diện được và vùng Giữ nguyên sẽ được bảo vệ.';
+    if(hint)hint.textContent=message;
+    field.value=message;
+    field.disabled=deps.$('saveInpaintFillModePrompt').disabled=true;
+    deps.$('inpaintFillModePromptStatus').textContent='Chỉnh hướng dẫn giữ trang phục trong Prompt an toàn nội dung.';
+    return;
+  }
+  if(hint)hint.textContent=mode?.prompt??'Đang tải hướng dẫn…';
   field.value=studioResultDrafts.get(id)??mode?.prompt??'';
   field.disabled=!mode;deps.$('saveInpaintFillModePrompt').disabled=!mode;
   deps.$('inpaintFillModePromptStatus').textContent=mode?(studioResultInstructionsDirty()?'Có thay đổi chưa lưu.':'Dùng chung với hướng dẫn trong màn Prompt.'): 'Chưa tải được hướng dẫn.';
@@ -271,11 +291,90 @@ async function loadStudioResultInstructions(){
     const response=await fetch('/api/processing-modes'),result=await response.json();
     if(!response.ok||!result.ok)throw new Error(result.error||'Không thể tải hướng dẫn.');
     studioResultModes=result.modes;showStudioResultInstructions();
-  }catch(error){deps.$('inpaintFillModePromptStatus').textContent=error.message;}
+    const description=deps.$('inpaintPrompt');
+    description.savedDescriptions=window.ATELIER_PROMPTS.removalDescriptions=result.descriptions??{};
+    if(result.negativePrompt!==undefined)window.ATELIER_PROMPTS.inpaintNegativePrompt=result.negativePrompt;
+    if(result.preservationPrompt!==undefined)window.ATELIER_PROMPTS.inpaintPreservationPrompt=result.preservationPrompt;
+    if(!description.dataset.dirty)description.restoreDescription?.(deps.$('accessoryPreset').value);
+    deps.$('saveInpaintPrompt').disabled=false;
+    const negative=deps.$('inpaintNegativePrompt');
+    if(!negative.dataset.dirty){
+      if(result.negativePrompt!==undefined){
+        negative.value=result.negativePrompt;
+        negative.dataset.saved=negative.value;
+      }
+      deps.$('inpaintNegativePromptStatus').textContent=result.negativePrompt===undefined?'Đang dùng mặc định từ thư viện Prompt.':'Đã tải hướng dẫn đã lưu.';
+      deps.$('saveInpaintNegativePrompt').disabled=negative.disabled;
+    }
+    const field=deps.$('inpaintPreservationPrompt');
+    if(field.dataset.saved===undefined||field.value===field.dataset.saved){
+      field.value=result.preservationPrompt??field.defaultValue;
+      field.dataset.saved=field.value;
+      field.disabled=false;
+      deps.$('saveInpaintPreservationPrompt').disabled=false;
+      deps.$('inpaintPreservationPromptStatus').textContent='Dùng chung cho mọi cách lấp vùng.';
+    }
+  }catch(error){
+    deps.$('inpaintFillModePromptStatus').textContent=error.message;
+    deps.$('inpaintPreservationPromptStatus').textContent=error.message;
+    deps.$('inpaintNegativePromptStatus').textContent=error.message;
+    deps.$('inpaintPromptStatus').textContent=error.message;
+  }
 }
 
 function setupStudioResultInstructions(){
-  deps.$('inpaintFillMode').addEventListener('change',showStudioResultInstructions);
+  function bindInstruction(name,key,message){
+    const field=deps.$('inpaint'+name+'Prompt');
+    const save=deps.$('saveInpaint'+name+'Prompt');
+    const status=deps.$('inpaint'+name+'PromptStatus');
+    if(key==='description')field.restoreDescription=id=>{
+      delete field.dataset.dirty;
+      delete field.dataset.saved;
+      if(Object.hasOwn(field.savedDescriptions??{},id)){
+        field.value=field.dataset.saved=field.savedDescriptions[id];
+        status.textContent='Đã tải mô tả đã lưu cho vật thể này.';
+      }else status.textContent='Lưu riêng cho loại vật thể đang chọn.';
+    };
+    field.addEventListener('input',()=>{
+      if(field.value===field.dataset.saved)delete field.dataset.dirty;
+      else field.dataset.dirty='true';
+      status.textContent=field.value===field.dataset.saved?'Đã lưu hướng dẫn.':'Có thay đổi chưa lưu.';
+    });
+    save.addEventListener('click',async()=>{
+      if(field.disabled)return;
+      const value=field.value;
+      const objectId=key==='description'?deps.$('accessoryPreset').value:undefined;
+      save.disabled=true;
+      status.textContent='Đang lưu…';
+      try{
+        const response=await fetch('/api/processing-modes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({[key]:value,objectId})});
+        const result=await response.json();
+        if(!response.ok||!result.ok||result[key]!==value)throw new Error(result.error||'Không thể lưu hướng dẫn.');
+        if(key==='description'){
+          field.savedDescriptions=window.ATELIER_PROMPTS.removalDescriptions={...field.savedDescriptions,[objectId]:value};
+          if(deps.$('accessoryPreset').value!==objectId)return;
+        }
+        else window.ATELIER_PROMPTS[field.id]=value;
+        field.dataset.saved=value;
+        if(field.value===value)delete field.dataset.dirty;
+        else field.dataset.dirty='true';
+        status.textContent=field.value===value?message:'Có thay đổi chưa lưu.';
+      }catch(error){status.textContent=error.message;}finally{save.disabled=field.disabled;}
+    });
+  }
+  deps.$('inpaintPreservationPrompt').disabled=true;
+  bindInstruction('Preservation','preservationPrompt','Đã lưu hướng dẫn bảo toàn hình ảnh.');
+  bindInstruction('','description','Đã lưu mô tả yêu cầu xóa.');
+  bindInstruction('Negative','negativePrompt','Đã lưu điều cần tránh.');
+  const fill=deps.$('inpaintFillMode');
+  fill.addEventListener('change',()=>{
+    if(fill.dataset.dedicated){
+      if(['background','restore_person'].includes(fill.value))fill.dataset.removalMode=fill.value;
+      syncRemovalFillMode();
+    }
+    else if(!fill.disabled)fill.dataset.preferredMode=fill.value;
+    showStudioResultInstructions();
+  },true);
   deps.$('inpaintFillModePrompt').addEventListener('input',()=>{
     studioResultDrafts.set(deps.$('inpaintFillMode').value,deps.$('inpaintFillModePrompt').value);
     deps.$('inpaintFillModePromptStatus').textContent=studioResultInstructionsDirty()?'Có thay đổi chưa lưu.':'Dùng chung với hướng dẫn trong màn Prompt.';

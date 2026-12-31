@@ -121,8 +121,8 @@
     const advanced=document.createElement('details');advanced.className='advanced-panel';advanced.innerHTML='<summary>Thiết lập nâng cao</summary>';byId('outpaintRun').before(advanced);
     const advancedIds=['outpaintModel','outpaintNegative','outpaintOverlap','outpaintSeed','outpaintSteps','outpaintGuidance','outpaintResolution','outpaintSeamWidth','outpaintSeamRepair','outpaintBackgroundContinuity','outpaintPreserve','outpaintDetail','outpaintMaterialRefine','outpaintSourceEnhance'];
     for(const id of advancedIds){const label=byId(id)?.closest('label');if(label){const help=label.nextElementSibling;advanced.append(label);if(help?.tagName==='SMALL')advanced.append(help);}}
-    // Advanced settings remain discoverable in simple mode, behind an explicit disclosure.
-    document.querySelectorAll('.advanced-panel').forEach(node=>node.classList.remove('expert-only'));
+    // Outpaint controls are created after the initial experience setup.
+    advanced.classList.add('expert-only');
     byId('inpaintNegativePrompt').closest('label').parentElement.classList.add('expert-only');
     byId('inpaintFillModePrompt').closest('.studio-result-instructions').classList.add('expert-only');
     byId('tryonDescriptionNegative').closest('label').classList.add('expert-only');

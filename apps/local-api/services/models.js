@@ -38,7 +38,7 @@ function textEncoderPolicy(entry){
   return'unknown';
 }
 
-function promptPolicy(entry){const textEncoder=textEncoderPolicy(entry),quarantined=entry.lifecycle==='quarantined',promptAllowed=!quarantined&&['t5','qwen','none'].includes(textEncoder);return{textEncoder,promptAllowed,promptPolicyReason:promptAllowed?'':quarantined?'Model đã được cách ly theo chính sách CLIP text.':'Model dùng token CLIP hoặc chưa khai báo bộ mã hóa văn bản.'};}
+function promptPolicy(entry){const textEncoder=textEncoderPolicy(entry),quarantined=entry.lifecycle==='quarantined',promptAllowed=!quarantined&&(['t5','qwen','none'].includes(textEncoder)||['sd35-medium','realvisxl-v3-inpaint','idm-vton'].includes(entry.id)||(entry.id==='powerpaint-v2-1'&&entry.architecture==='powerpaint'&&entry.kind==='inpaint'));return{textEncoder,promptAllowed,promptPolicyReason:promptAllowed?'':quarantined?'Model đã được cách ly theo chính sách CLIP text.':'Model dùng token CLIP hoặc chưa khai báo bộ mã hóa văn bản.'};}
 
 function verifyModelEntry(entry){const target=resolveModelPath(entry.path);const reasons=[];if(!target||!deps.fs.existsSync(target))reasons.push('Không tìm thấy đường dẫn');else{const stat=deps.fs.statSync(target);if((entry.requiredFiles||[]).length&&!stat.isDirectory())reasons.push('Model phải là thư mục');for(const relative of entry.requiredFiles||[])if(!deps.fs.existsSync(deps.path.join(target,relative)))reasons.push(`Thiếu ${relative}`);}return{...entry,...promptPolicy(entry),resolvedPath:target||'',exists:Boolean(target&&deps.fs.existsSync(target)),sizeBytes:target&&deps.fs.existsSync(target)?directorySize(target):0,ready:!reasons.length,reasons};}
 
@@ -83,6 +83,14 @@ function listModels(res){const registry=readModelRegistry(),discovered=discoverL
 const modelOperationalStateStrict=modelOperationalState;
 
 modelOperationalState=function(entry,checked){
+  if(entry.id==='big-lama'&&entry.architecture==='lama'){
+    return {operationalReady:checked.ready,runtimeReason:checked.ready?'':'Thiếu trọng số TorchScript big-lama.pt'};
+  }
+  if(entry.id==='powerpaint-v2-1'){
+    const required=['workspace/runtime/pp310/diffusers/__init__.py','workspace/runtime/pp310/transformers/__init__.py','workspace/powerpaint-src/powerpaint/models/BrushNet_CA.py'];
+    const installed=required.every(file=>deps.fs.existsSync(deps.path.join(deps.ROOT,file)));
+    return {operationalReady:checked.ready&&installed,runtimeReason:installed?'':'Chạy scripts/setup-removal.ps1 để cài PowerPaint.'};
+  }
   if(entry.id==='idm-vton'){
     const config=readLocalConfig(),vendor=deps.path.resolve(process.env.IDMVTON_ROOT||config.idmVtonRoot||deps.path.join(deps.ROOT,'vendor','IDM-VTON'));
     const model=deps.path.resolve(process.env.IDMVTON_MODEL||config.idmVtonModel||checked.resolvedPath||deps.path.join(deps.ROOT,'models','tryon','IDM-VTON'));
@@ -235,7 +243,7 @@ function modelCapabilities(res){
   const features=MODEL_FEATURES.map((feature)=>{
     const compatible=[...checkedModels,...catalogModels].filter((model)=>model.ready&&model.operationalReady!==false&&compatibleWithFeature(model,feature));
     const selectedId=selected[feature.id]||feature.defaultModel;
-    return {...feature,selectedModel:selectedId,models:compatible.map((model)=>({id:model.id,name:model.name,kind:model.kind,architecture:model.architecture||'auto',contentStyle:model.contentStyle||'general',removalProfile:deps.readCatalog().runtimePresets.modelInpaintProfiles[model.id]||null,ready:model.ready,registered:model.registered,operationalReady:model.operationalReady,runtimeReason:model.runtimeReason||'',selected:model.id===selectedId}))};
+    return {...feature,selectedModel:selectedId,models:compatible.map((model)=>({id:model.id,name:model.name,kind:model.kind,architecture:model.architecture||'auto',contentStyle:model.contentStyle||'general',removalProfile:model.removalProfile||deps.readCatalog().runtimePresets.modelInpaintProfiles[model.id]||null,ready:model.ready,registered:model.registered,operationalReady:model.operationalReady,runtimeReason:model.runtimeReason||'',selected:model.id===selectedId}))};
   });
   deps.send(res,200,JSON.stringify({ok:true,restartRequired:Boolean(config.modelRestartRequired),features}));
 }

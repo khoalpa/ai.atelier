@@ -11,7 +11,7 @@ import sys
 sys.path.insert(0, str(ROOT))
 from services.ai.catalog.samples import collection_path
 OUT=ROOT/'workspace/diagnostics/object-removal-benchmark'
-MODELS=['sdxl-inpaint-base-0.1','flux-1-fill-dev']
+MODELS=['sdxl-inpaint-base-0.1','flux-1-fill-dev','qwen-image-controlnet-inpainting']
 
 
 def main():
@@ -27,8 +27,12 @@ def main():
         if data:summary['models'][model]={'cases':len(data),'medianMaskedMAE':median(r['maskedMAE'] for r in data),
             'medianSeconds':median(r['seconds'] for r in data),'improvedOverInput':sum(r['improvedOverInput'] for r in data),
             'outsidePreserved':sum(r['outsideMaxDifference']==0 for r in data)}
-    common=sorted(set(groups[MODELS[0]])&set(groups[MODELS[1]]))
-    summary['pairedComparison']={'cases':len(common),'winsByMaskedMAE':{model:sum(groups[model][key]['maskedMAE']<groups[other][key]['maskedMAE'] for key in common) for model,other in [MODELS,MODELS[::-1]]}}
+    available=[key for key,items in groups.items() if items]
+    common=sorted(set.intersection(*(set(groups[k]) for k in available))) if len(available)>1 else []
+    common=[key for key in common if len({(groups[k][key]['case']['seed'],groups[k][key]['settings']['maxSide'],groups[k][key]['settings']['steps']) for k in available})==1]
+    summary['pairedComparison']={'cases':len(common),'winsByMaskedMAE':{
+        model:sum(all(groups[model][key]['maskedMAE']<groups[other][key]['maskedMAE'] for other in available if model!=other)
+                  for key in common) for model in available}}
     tests_path=ROOT/'workspace/diagnostics/object-removal-tests.json'
     if tests_path.exists():
         tests=json.loads(tests_path.read_text(encoding='utf-8'))
@@ -47,8 +51,8 @@ def main():
         for model in MODELS:
             row=groups[model].get(key)
             if row:
-                relative=Path(row['directory']).as_posix().replace('workspace/outputs/','../../outputs/')
-                figures.append(figure('SDXL' if model==MODELS[0] else 'FLUX Fill',quote(relative)+f'/result_seed_{case["seed"]}.png',f'MAE {row["maskedMAE"]:.2f} · {row["seconds"]:.1f}s'))
+                relative=Path(__import__('os').path.relpath(ROOT/row['directory'], OUT)).as_posix()
+                figures.append(figure(model,quote(relative)+f'/result_seed_{case["seed"]}.png',f'MAE {row["maskedMAE"]:.2f} · {row["seconds"]:.1f}s'))
         figures.append(figure('Nền chuẩn',base+'/clean.png'))
         cards.append(f'<article><h2>{html.escape(key)}</h2><p>{html.escape(case["prompt"])} · Seed {case["seed"]}</p><div class="images">'+''.join(figures)+'</div></article>')
     page='''<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kiểm chứng Xóa vật thể</title>
@@ -66,4 +70,9 @@ def main():
     print(json.dumps(summary),flush=True)
 
 
-if __name__=='__main__':main()
+if __name__=='__main__':
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--output',type=Path,default=OUT)
+    OUT=parser.parse_args().output.resolve()
+    main()

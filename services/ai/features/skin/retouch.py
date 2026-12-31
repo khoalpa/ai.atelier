@@ -1,4 +1,4 @@
-from services.ai.prompting.catalog import prompt_text, prompt_template, catalog_value, CatalogMap, read_catalog
+from services.ai.prompting.catalog import content_safety, prompt_text, prompt_template, catalog_value, CatalogMap, read_catalog
 """Selected skin retouching, with local texture donors and optional offline SDXL.
 
 All candidates are composited by image_enhancement; context is never permission
@@ -221,6 +221,7 @@ def ai(source, mask, settings, env, active, progress, preview=None):
         if callable(getattr(pipe, 'unload_lora_weights', None)):pipe.unload_lora_weights()
         if not torch.cuda.is_available():
             pipe.to(dtype=torch.float32)
+        safety = content_safety() if settings['method'] == 'body-reconstruct' else None
         for index, box in enumerate(boxes):
             active()
             # Heal the defect before diffusion so low strength doesn't retain a scar.
@@ -230,14 +231,8 @@ def ai(source, mask, settings, env, active, progress, preview=None):
                 progress(index * effective + step_index + 1, len(boxes) * effective)
                 return kwargs
             if settings['method'] == 'body-reconstruct':
-                prompt = ('Photorealistic repair of the same adult person. Preserve the exact shoulder, elbow, wrist '
-                          'and hand pose from the control image. One continuous natural arm, one anatomically correct '
-                          'hand with exactly five distinct fingers attached to the wrist, natural finger lengths and '
-                          'joints. Match the visible person, skin tone, clothing, camera perspective, lighting and background.')
-                negative_prompt = ('amputated arm, truncated arm, missing forearm, missing wrist, missing hand, extra arm, '
-                                   'extra hand, extra finger, missing finger, fewer than five fingers, fused fingers, '
-                                   'webbed fingers, malformed hand, deformed anatomy, duplicate body part, changed face, '
-                                   'changed identity, changed pose, changed clothing, nudity, blur, visible inpaint boundary, text, watermark')
+                prompt = safety['bodyPositive']
+                negative_prompt = safety['bodyNegative']
             else:
                 prompt = prompt_text('skin.positive') if settings['preserveTexture'] else prompt_text('skin.positive').replace('fine pores, ', '')
                 negative_prompt = prompt_text('skin.negative')

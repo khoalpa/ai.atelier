@@ -13,8 +13,10 @@ function selectedRegions(){
   return items;
 }
 
-async function applyDetectedRegions(){
+async function applyDetectedRegions(garment,side){
   const items=selectedRegions(),sampleId=deps.current.id,mode=deps.studioMode;
+  if(mode==='inpaint'&&!garment&&globalThis.RemovalTools)
+    return globalThis.RemovalTools.apply(items,deps.$('regionMergeMode').value);
   const canvas=document.createElement('canvas');canvas.width=deps.maskCanvas.width;canvas.height=deps.maskCanvas.height;
   const ctx=canvas.getContext('2d'),selected=new Uint8Array(canvas.width*canvas.height);
   for(const item of items){
@@ -23,6 +25,9 @@ async function applyDetectedRegions(){
     for(let i=0;i<selected.length;i++)if(pixels[i*4]>127)selected[i]=1;
   }
   if(deps.current?.id!==sampleId||deps.studioMode!==mode)throw new Error('Ảnh đã đổi. Hãy tìm đối tượng lại.');
+  if(garment && deps.$('labelSelect').value!==garment.value)throw new Error('Nhãn vùng đã đổi. Hãy chọn tự động lại.');
+  if(garment && side!==deps.$('garmentSide')?.value)throw new Error('Vị trí đã đổi. Hãy chọn tự động lại.');
+  if(garment)regionController.signal.throwIfAborted();
   deps.snapshot();const pixels=deps.maskCtx.getImageData(0,0,canvas.width,canvas.height),merge=deps.$('regionMergeMode').value;
   for(let i=0;i<selected.length;i++){
     const old=pixels.data[i*4+3]>127,active=merge==='add'?old||selected[i]:merge==='subtract'?old&&!selected[i]:selected[i];
@@ -31,32 +36,53 @@ async function applyDetectedRegions(){
   deps.maskCtx.putImageData(pixels,0,0);deps.render();deps.refreshStudioReadiness();deps.setMessage('Đã áp dụng vùng chọn. Kiểm tra vùng đỏ trước khi chỉnh sửa.','success');
 }
 
-async function detectWithManagedModel(model){
+async function detectWithManagedModel(model,garment){
   if(!deps.current)throw new Error('Hãy chọn ảnh cần chỉnh sửa.');
   if(regionController||deps.activeJobId)throw new Error('Hãy hoàn tất tác vụ hiện tại.');
-  const target=deps.current.id,mode=deps.studioMode,classes=deps.$('yoloClasses').value.split(',').map(item=>item.trim()).filter(Boolean);
-  if(model!=='adetailer'&&!classes.length)throw new Error('Hãy nhập đối tượng cần chọn bằng tiếng Anh.');
+  const target=deps.current.id,mode=deps.studioMode;
+  const query=!garment && mode==='inpaint' ? globalThis.RemovalTools?.parse(deps.$('yoloClasses').value) : null;
+  const side=garment ? deps.$('garmentSide')?.value : query?.side||'all';
+  const classes=(garment?.dataset.classes || query?.text || deps.$('yoloClasses').value).split(',').map(item=>item.trim()).filter(Boolean);
+  if(model!=='adetailer'&&!classes.length)throw new Error('Hãy nhập đối tượng cần tìm.');
   const controller=new AbortController();regionController=controller;regionDetection=null;
   deps.$('regionResults').hidden=true;deps.$('adetailerRefineButton').disabled=true;
   deps.$('cancelRegionButton').hidden=false;deps.$('regionDetectButton').disabled=true;deps.$('adetailerMaskButton').disabled=true;
   deps.$('regionProgress').textContent='Đang nhận diện và tạo vùng chọn…';
   try{
-    const response=await fetch('/api/detect-regions',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({sampleId:target,model,classes,confidence:.25,padding:model==='adetailer'?12:8})});
+    const garmentLayer=['outer_top','inner_top'].includes(garment?.value)?garment.value:undefined;
+    const lowerType=side==='all' && ['trousers','skirt'].includes(garment?.value)?garment.value:undefined;
+    const response=await fetch('/api/detect-regions',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({sampleId:target,model,classes,garmentLayer,lowerType,garmentScope:garment?.dataset.scope,confidence:.25,padding:garment?0:model==='adetailer'?12:8})});
     const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Không thể phát hiện vùng');
     if(deps.current?.id!==target||deps.studioMode!==mode)return;
+    if(garment && deps.$('labelSelect').value!==garment.value)throw new Error('Nhãn vùng đã đổi. Hãy chọn tự động lại.');
     if(!result.count)throw new Error('Không tìm thấy đối tượng phù hợp. Thử mô tả hoặc bộ nhận diện khác.');
+    if(side==='left'||side==='right'){
+      result.detections=result.detections.filter(({box})=>
+        (box[0]+box[2] < result.width)===(side==='left'));
+      result.count=result.detections.length;
+      if(!result.count)throw new Error('Không tìm thấy đối tượng ở nửa ảnh đã chọn.');
+    }
     regionDetection={sampleId:target,mode,model,items:result.detections};
     deps.$('regionChoices').replaceChildren();
     for(const [position,item] of result.detections.entries()){
       const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.value=item.index;input.checked=true;
       const preview=document.createElement('canvas');preview.width=64;preview.height=64;preview.setAttribute('aria-hidden','true');
       const [x0,y0,x1,y1]=item.box;
-      if(deps.sourceImage&&x1>x0&&y1>y0)preview.getContext('2d').drawImage(deps.sourceImage,x0,y0,x1-x0,y1-y0,0,0,64,64);
+      if(deps.sourceImage&&x1>x0&&y1>y0){
+        const width=x1-x0,height=y1-y0;
+        const scale=Math.min(preview.width/width,preview.height/height);
+        const w=width*scale,h=height*scale;
+        preview.getContext('2d').drawImage(deps.sourceImage,x0,y0,width,height,(preview.width-w)/2,(preview.height-h)/2,w,h);
+      }
       label.append(input,preview,document.createTextNode(`${model==='adetailer'?'Khuôn mặt':item.label} ${position+1}`));deps.$('regionChoices').append(label);
     }
     deps.$('regionResults').hidden=false;deps.$('adetailerRefineButton').disabled=model!=='adetailer';
     deps.$('regionProgress').textContent=`Tìm thấy ${result.count} vùng. Chọn đối tượng rồi áp dụng. ${result.warning||''}`;
-  }catch(error){deps.$('regionProgress').textContent=error.name==='AbortError'?'Đã hủy chờ kết quả. Lượt xử lý trên máy chủ có thể còn đang hoàn tất.':error.message;if(error.name!=='AbortError')throw error;}
+    if(garment){
+      await applyDetectedRegions(garment,side);
+      deps.$('regionProgress').textContent=`${garment.textContent} · ${result.count} vùng. Bạn có thể chọn lại từng vùng bên dưới. ${result.warning||''}`;
+    }
+  }catch(error){deps.$('regionProgress').textContent=error.name==='AbortError'?'Đã hủy chờ kết quả. Lượt xử lý trên máy chủ có thể còn đang hoàn tất.':error.message;if(error.name!=='AbortError')throw error;if(garment)deps.setMessage('Đã hủy chọn vùng trang phục.');}
   finally{regionController=null;deps.$('cancelRegionButton').hidden=true;deps.$('regionDetectButton').disabled=false;deps.$('adetailerMaskButton').disabled=false;}
 }
 

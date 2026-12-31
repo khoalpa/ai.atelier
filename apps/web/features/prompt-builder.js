@@ -1,7 +1,13 @@
 /* Structured prompt builder for the text-to-image workspace. */
 window.PromptBuilder=(()=>{
   const $=id=>document.getElementById(id), esc=value=>globalThis.AtelierApp.escapeHtml(String(value??''));
-  const presets=new Proxy({}, {get:(_,key)=>($('promptBuilderPresetVersion').value==='quality-v1'?window.ATELIER_PROMPTS.promptQuality.baseline.featurePresets['promptBuilder.presets']:window.ATELIER_PROMPTS.featurePresets['promptBuilder.presets'])[key]});
+  function presetSource(){
+    const catalog=window.ATELIER_PROMPTS,version=$('promptBuilderPresetVersion').value;
+    if(version==='quality-v1')return catalog.promptQuality.baseline.featurePresets['promptBuilder.presets'];
+    const current=catalog.featurePresets['promptBuilder.presets'];
+    if(version==='quality-v2')return catalog.promptQuality.revisions?.find(r=>r.id==='quality-v3')?.previousPresets??current;
+    return current;
+  }
   const render=(key,vars)=>window.ATELIER_PROMPTS.templates[key].replace(/\{([a-zA-Z][a-zA-Z0-9_]*)\}/g,(_,key)=>String(vars[key]));
   const fields=['subject','environment','action','composition','style','lighting','color','materials','constraints'];
   const STORAGE_KEY='atelier.prompt-builder.v2';
@@ -12,7 +18,7 @@ window.PromptBuilder=(()=>{
   function conflicts(v=values()){return globalThis.AtelierPromptCompiler.compile(window.ATELIER_PROMPTS,{modelId:$('textToImageModel').value,components:v,locked:locks(),negativePrompt:$('chromaNegativePrompt').value}).warnings;}
   function compose(){return globalThis.AtelierPromptCompiler.compile(window.ATELIER_PROMPTS,{modelId:$('textToImageModel').value,components:values(),locked:locks()}).prompt;}
   function save(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{localStorage.setItem(STORAGE_KEY,JSON.stringify({values:values(),locks:Object.fromEntries(fields.map(key=>[key,$('promptLock-'+key).checked])),preset:$('promptBuilderPreset').value,presetVersion:$('promptBuilderPresetVersion').value,referenceMode:$('promptReferenceMode').value}));}catch{}},150);}
-  function restore(){try{const state=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');if(!state)return;for(const key of fields){if(typeof state.values?.[key]==='string')$('promptBlock-'+key).value=state.values[key];$('promptLock-'+key).checked=Boolean(state.locks?.[key]);}if(state.preset)$('promptBuilderPreset').value=state.preset;if(['quality-v1','quality-v2'].includes(state.presetVersion))$('promptBuilderPresetVersion').value=state.presetVersion;if(state.referenceMode)$('promptReferenceMode').value=state.referenceMode;}catch{localStorage.removeItem(STORAGE_KEY);}}
+  function restore(){try{const state=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');if(!state)return;for(const key of fields){if(typeof state.values?.[key]==='string')$('promptBlock-'+key).value=state.values[key];$('promptLock-'+key).checked=Boolean(state.locks?.[key]);}if(state.preset)$('promptBuilderPreset').value=state.preset;if(['quality-v1','quality-v2','quality-v3'].includes(state.presetVersion))$('promptBuilderPresetVersion').value=state.presetVersion;if(state.referenceMode)$('promptReferenceMode').value=state.referenceMode;}catch{localStorage.removeItem(STORAGE_KEY);}}
   function syncPreview(){
     try{
       const prompt=compose();$('promptBuilderPreview').textContent=prompt||'Điền một hoặc nhiều khối để xem prompt tổng hợp.';
@@ -63,7 +69,7 @@ window.PromptBuilder=(()=>{
     finally{busy=false;syncPreview();}
   }
   function preset(name){
-    const data=presets[name];if(!data)return;
+    const data=presetSource()[name];if(!data)return;
     for(const [key,value] of Object.entries(data))if(!$('promptLock-'+key).checked)$('promptBlock-'+key).value=value;
     const negative=$('chromaNegativePrompt'),defaultNegative=window.ATELIER_PROMPTS.library.find(item=>item.slot==='new-image-negative'&&item.isDefault)?.text;
     if(adapter().negative&&(!negative.value.trim()||negative.value===defaultNegative||(autoNegative&&negative.value===autoNegative))){

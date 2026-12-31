@@ -104,6 +104,287 @@ def blend_removal(source, generated, removal_mask, composite_mask, protected=Non
     }
 
 
+def _support_edge(src, x, bottom, w, span, protected):
+    """Find a shared, high-contrast support edge near the bottom of a mask."""
+    margin = min(max(24, w//6), bottom, src.shape[0]-bottom)
+    if margin < 24:
+        return None
+    if protected is not None and protected.crop((x-span,bottom-margin,x+w+span,bottom+margin)).getbbox():
+        return None
+    points = []
+    for lo, hi in ((x-span, x-span//8), (x+w+span//8, x+w+span)):
+        band = src[bottom-margin:bottom+margin,lo:hi]
+        gray = cv2.cvtColor(band, cv2.COLOR_RGB2GRAY).astype('float32')
+        gray = cv2.blur(gray,(9,5))
+        step = max(2, margin//48)
+        contrast = gray[2*step:] - gray[:-2*step]
+        col = np.arange(hi-lo)
+        peak = np.abs(contrast).argmax(0)
+        jump = contrast[peak,col]
+        if abs(np.median(jump)) < 36:
+            return None
+        # Find the leading edge, not a stronger pattern on the surface below it.
+        signed = contrast*np.sign(np.median(jump))
+        hits = signed > abs(np.median(jump))*.65
+        if hits.any(0).mean() < .8:
+            return None
+        first = hits.argmax(0)
+        window = np.minimum(first[None,:]+np.arange(2*step)[:,None],len(signed)-1)
+        peak = window[signed[window,col].argmax(0),col]
+        jump = contrast[peak,col]
+        points.append((col+lo, peak+step+bottom-margin, jump))
+    if np.median(points[0][2])*np.median(points[1][2]) <= 0:
+        return None
+    xs, ys = (np.concatenate([p[i] for p in points]) for i in (0,1))
+    vx, vy, px, py = cv2.fitLine(np.column_stack((xs,ys)).astype('float32'),
+                                cv2.DIST_HUBER,0,.01,.01).ravel()
+    if abs(vx) < .94:
+        return None
+    slope = float(vy/vx)
+    intercept = float(py-slope*px)
+    for cols, rows, _ in points:
+        if np.median(np.abs(rows-(cols*slope+intercept))) > max(3, margin*.025):
+            return None
+    return slope, margin, intercept
+
+
+def contact_seam(source, editable, protected=None):
+    """Interpolate an aligned support edge across the footprint of the selection."""
+    mask = np.asarray(editable.convert('L')) > 16
+    x,y,w,h = cv2.boundingRect(mask.astype('uint8'))
+    span = min(x,source.width-x-w,w//3)
+    if span < 48 or h < 96 or cv2.connectedComponents(mask.astype('uint8'))[0]!=2:
+        return None
+    src = np.asarray(source)
+    edge = _support_edge(src,x,y+h,w,span,protected)
+    if not edge:
+        return None
+    slope,margin,intercept = edge
+    radius = min(48,margin//5)
+    if radius<8:
+        return None
+    cols = np.arange(x,x+w)
+    offsets = np.arange(-radius,radius+1)[:,None]
+    rows = np.rint(slope*cols+intercept).astype(int)+offsets
+    if rows.min()<0 or rows.max()>=source.height:
+        return None
+    contact = np.flatnonzero(mask[rows,cols].any(0))
+    if len(contact)<w//8:
+        return None
+    lo,hi = contact[0],contact[-1]+1
+    pad = min(lo,w-hi,span//2)
+    if pad<radius*2 or len(contact)<.85*(hi-lo):
+        return None
+    if protected is not None and np.any(np.asarray(protected)[rows,cols]>0):
+        return None
+    # Median profiles are for validation only. Averaging the two edge textures
+    # removes the fabric weave and spreads the step across multiple rows.
+    profiles = []
+    donors = []
+    for sl in (slice(lo-pad,lo-radius),slice(hi+radius,hi+pad)):
+        samples = src[rows[:,sl],cols[sl]].astype('float32')
+        profile = np.median(samples,axis=1)
+        gray = profile.mean(1)
+        delta = gray[-radius//3:].mean()-gray[:radius//3].mean()
+        if delta<45:
+            return None
+        mid = gray[:radius//3].mean()+delta/2
+        crossing = np.argmax(gray>mid)
+        if abs(crossing-radius)>radius*.5:
+            return None
+        profiles.append(profile)
+        # Estimate a local subpixel crossing, ignoring isolated stitches.
+        smooth = cv2.GaussianBlur(samples.mean(2),(0,0),sigmaX=max(2,radius/5),sigmaY=1)
+        peak = np.argmax(smooth>mid,axis=0).clip(1,len(profile)-1)
+        ix = np.arange(len(peak))
+        low = smooth[peak-1,ix]
+        fraction = np.clip((mid-low)/np.maximum(smooth[peak,ix]-low,1),0,1)
+        edge_y = rows[peak-1,cols[sl]-x]+fraction
+        residual = edge_y-(slope*cols[sl]+intercept)
+        if np.percentile(np.abs(residual),95)>radius*.55:
+            return None
+        donors.append((cols[sl],residual))
+    if np.median(np.abs(profiles[0]-profiles[1]))>24:
+        return None
+    band = slice(lo-radius,hi+radius)
+    xx = cols[band]
+    yy = rows[:,band]
+    center = np.linspace(np.median(donors[0][1]),np.median(donors[1][1]),len(xx))
+    target = np.zeros((*yy.shape,3),np.float32)
+    # Quilt contiguous strips from the nearest flank. Only crossfade the
+    # overlap. A fixed stride through the donors keeps results reproducible.
+    width = len(donors[0][0])
+    block = min(width, max(16,3*radius))
+    overlap = max(2,block//6)
+    for k,start in enumerate(range(0,len(xx),block-overlap)):
+        stop = min(len(xx),start+block)
+        seg = slice(start,stop)
+        donor,shift = donors[int((start+stop)>len(xx))]
+        begin = k*61%(width-block+1)
+        pick = slice(begin,begin+stop-start)
+        dx = donor[pick]
+        dy = yy[:,seg]+slope*(dx-xx[seg])+shift[pick]-center[seg]
+        # Do not borrow from another selection, protected area or image border.
+        if dy.min()<2 or dy.max()>=source.height-2:
+            return None
+        top = int(np.floor(dy.min()))-1
+        bottom = int(np.ceil(dy.max()))+2
+        if mask[top:bottom,dx].any() or (protected is not None and np.asarray(protected)[top:bottom,dx].any()):
+            return None
+        patch = cv2.remap(src,np.broadcast_to(dx,dy.shape).astype('float32'),
+                          dy.astype('float32'),cv2.INTER_CUBIC).astype('float32')
+        # Compensate for resampling only on the new strip. Bound the residual
+        # to avoid sharpening a high-contrast edge into a second bright line.
+        detail = patch-cv2.GaussianBlur(patch,(7,7),1.6)
+        along = np.abs(cv2.Sobel(patch,cv2.CV_32F,1,0))
+        gain = np.minimum(1,cv2.blur(along,(5,3))/22)
+        patch = np.clip(patch+np.clip(.36*detail*gain,-12,12),0,255)
+        blend = np.ones(stop-start,np.float32)
+        if k:
+            blend[:overlap] = np.linspace(0,1,min(overlap,stop-start))
+        target[:,seg] += (patch-target[:,seg])*blend[None,:,None]
+        if stop==len(xx):
+            break
+    # Feather the four sides of the strip, keeping the edge itself continuous.
+    fade = np.minimum(np.arange(len(xx)),np.arange(len(xx))[::-1])
+    alpha = np.clip(fade/radius,0,1)*np.clip((radius-np.abs(offsets))/(radius*.6),0,1)
+    alpha = alpha*alpha*(3-2*alpha)
+    active = alpha>0
+    return yy[active],xx[np.nonzero(active)[1]],target[active],alpha[active,None]
+
+
+def contact_shadow(source, editable, protected=None):
+    """Estimate lost illumination on a continuous, light support surface."""
+    mask = np.asarray(editable.convert('L')) > 16
+    x,y,w,h = cv2.boundingRect(mask.astype('uint8'))
+    span = min(x,source.width-x-w,w//3)
+    if span < 48 or h < 96 or cv2.connectedComponents(mask.astype('uint8'))[0] != 2:
+        return None
+    src = np.asarray(source)
+    edge = _support_edge(src,x,y+h,w,span,protected)
+    if not edge:
+        return None
+    slope, margin, intercept = edge
+    if abs(intercept+slope*(x+w/2)-(y+h)) > margin*.45:
+        return None
+    # Rectify the support surface. Compare only points at equal distance
+    # below its edge and never use the object as a reference.
+    pad = span//2
+    cols = np.arange(x-pad,x+w+pad)
+    depth = min(256,margin*2//3)
+    rows = np.rint(intercept+slope*cols).astype(int)+np.arange(depth)[:,None]
+    if rows.min()<0 or rows.max()>=source.height:
+        return None
+    if protected is not None and np.any(np.asarray(protected)[rows,cols]>0):
+        return None
+    pixels = src[rows,cols].astype('float32')
+    excluded = mask[rows,cols]
+    # Require a bright surface with similar lighting on both sides.
+    band = slice(depth//8,depth//2)
+    left = np.median(pixels[band,:pad],axis=(0,1))
+    right = np.median(pixels[band,-pad:],axis=(0,1))
+    if min(left.mean(),right.mean()) < 90 or np.max(np.abs(left-right))>30:
+        return None
+    target = np.linspace(left,right,len(cols),dtype='float32')[None,:,:]
+    kernel = (max(7,w//25),max(3,depth//10))
+    valid = (~excluded).astype('float32')
+    coverage = cv2.blur(valid,kernel)
+    local = cv2.blur(pixels*valid[...,None],kernel)/np.maximum(coverage[...,None],.01)
+    loss = target-local
+    strength = loss.mean(2)
+    dark = (strength>30) & (coverage>.4) & (loss.min(2)>0)
+    # Detect on the interior of the surface, away from its edges and trim.
+    dark[:depth//10] = False
+    dark[int(depth*.63):] = False
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(dark.astype('uint8'))
+    keep = np.zeros(count,bool)
+    for i,(a,b,width,height,area) in enumerate(stats[1:],1):
+        if (b<depth*.3 and a>=pad//2 and a+width<=len(cols)-pad//2 and
+                width>w*.12 and height>depth*.15 and area>w*depth*.025 and
+                np.percentile(strength[labels==i],80)>32):
+            keep[i]=True
+    if not keep.any():
+        return None
+    reach = cv2.dilate(keep[labels].astype('uint8'),np.ones((depth//4,w//14),np.uint8))
+    alpha = cv2.blur(reach.astype('float32'),kernel)
+    alpha *= np.clip((strength-5)/16,0,1)*np.clip((coverage-.25)/.3,0,1)
+    alpha *= np.clip(np.arange(depth)[:,None]/max(2,depth*.05),0,1)
+    alpha *= np.clip((depth-1-np.arange(depth)[:,None])/(depth*.32),0,1)
+    alpha[excluded]=0
+    # Match low-frequency illumination only, retaining the fabric weave.
+    delta = np.clip(loss,0,115)*alpha[...,None]
+    active = delta.max(2) >= .5
+    if not active.any():
+        return None
+    yy,xx = rows[active],cols[np.nonzero(active)[1]]
+    corrected = np.rint(pixels[active]+delta[active]).clip(0,255).astype('uint8')
+    return yy,xx,corrected
+
+
+def suppress_replacement(source, generated, editable, protected=None):
+    """Reject a high-contrast replacement only against consistent side samples."""
+    mask = np.asarray(editable.convert('L')) > 16
+    x, y, w, h = cv2.boundingRect(mask.astype('uint8'))
+    span = min(x, source.width-x-w, w//3)
+    if span < 48 or h < 96 or mask.sum() < .55*w*h:
+        return generated, None
+    if cv2.connectedComponents(mask.astype('uint8'))[0] != 2:
+        return generated, None
+    if protected is not None and protected.crop((x-span,y,x+w+span,y+h)).getbbox():
+        return generated, None
+    src = np.asarray(source)
+    left = src[y:y+h, x-span:x-span//8].astype('float32')
+    right = src[y:y+h, x+w+span//8:x+w+span].astype('float32')
+    a, b = left.mean(1), right.mean(1)
+    edge = _support_edge(src, x, y+h, w, span, protected)
+    # The sloping surface itself is not a uniform background. Validate the
+    # shared background above it, keeping at least three quarters of the rows.
+    rows_to_check = h-min(h//4,edge[1]) if edge else h
+    # Require agreement across the hole and on held-out halves of both strips.
+    for strip in (left[:rows_to_check], right[:rows_to_check]):
+        mid = strip.shape[1]//2
+        error = np.abs(strip[:, :mid].mean(1)-strip[:, mid:].mean(1))
+        if np.percentile(error, 95) > 15 or np.percentile(strip.std(1), 95) > 13:
+            return generated, None
+    if np.percentile(np.abs(a[:rows_to_check]-b[:rows_to_check]), 95) > 22:
+        return generated, None
+    out = np.asarray(generated).copy()
+    roi = out[y:y+h, x:x+w]
+    active = mask[y:y+h, x:x+w]
+    mismatch = np.abs(roi[::8,::8] - ((a+b)*.5)[::8,None]).max(2)
+    errors = mismatch[active[::8,::8]]
+    if not errors.size or (errors > 32).mean() < .08:
+        return generated, None
+    # Mirror background texture in bounded strips. Keep fine generated detail
+    # only where it agrees with the background, never copy the selected source.
+    pos = np.arange(w)
+    period = left.shape[1]
+    idx = np.minimum(pos % (2*period), 2*period-1-pos % (2*period))
+    t = ((pos.astype('float32')+.5)/w)[None,:,None]
+    if edge:
+        slope, margin, _ = edge
+        donor_x = (x-span+idx[::-1], x+w+span//8+idx)
+    for start in range(0,h,64):
+        sl = slice(start,start+64)
+        fill = left[sl,idx[::-1]]*(1-t) + right[sl,idx]*t
+        if edge and start+64 > h-margin:
+            rows = np.arange(start,min(h,start+64))[:,None]+y
+            # Sample at the same signed distance from the fitted line. Blend
+            # back to unshifted texture away from the support surface.
+            def sample(cols):
+                donor_y = np.rint(rows + slope*(cols-x-pos)).astype(int)
+                return src[donor_y.clip(y+h-margin,y+h+margin-1),cols]
+            aligned = sample(donor_x[0])*(1-t)+sample(donor_x[1])*t
+            weight = np.clip((rows-y-h+margin)*3/margin,0,1)[...,None]
+            fill = fill*(1-weight)+aligned*weight
+        delta = roi[sl].astype('float32')-fill
+        fill += .15*delta*np.exp(-np.square(delta/16))
+        roi[sl][active[sl]] = np.rint(fill[active[sl]]).clip(0,255).astype('uint8')
+    return Image.fromarray(out), dict(method='side-texture', applied=True,
+                                      supportSlope=edge[0] if edge else None,
+                                      mismatchFraction=float((errors > 32).mean()))
+
+
 def match_simple_background(source, generated, editable, protected=None):
     """Continue only locally predictable colour/parallel texture across a hole.
 
@@ -241,4 +522,6 @@ def boundary_metric(source, result, mask):
 def removal_rank(item):
     check = item["removalCheck"]
     tier = 3 if check.get("status") in ("preservation-failed", "invalid-mask") else 0 if check.get("accepted") else 2 if check.get("retryRecommended") else 1
-    return (tier, item.get("outsideMaskMAE", 0.0), check.get("boundaryError", 0.0), item["seed"])
+    quality = check.get("quality") or {}
+    score = quality.get("score")
+    return (tier, item.get("outsideMaskMAE", 0.0), -(score if score is not None else 0), check.get("garmentStructure", {}).get("error") or 0.0, check.get("boundaryError", 0.0), item["seed"])

@@ -10,3 +10,28 @@ test('interrupted AI request uses persisted resume path',()=>fixture(async({stor
 test('stop finishes current image, resume skips already completed images',()=>fixture(async({store,runner,calls})=>{const q=await queue(store,[{name:'A',payload:{}},{name:'B',payload:{}}]);const r=runner(async()=>{if(calls.length===1)await store.action({action:'stop',id:q.id});return {results:[{file:'done.png'}]};});await r.tick();let state=await store.get(q.id);assert.equal(state.status,'paused');assert.deepEqual(state.items.map(i=>i.status),['completed','pending']);await store.action({action:'start',id:q.id});await r.tick();assert.equal((await store.get(q.id)).status,'completed');assert.equal(calls.length,2);}));
 test('durable requested queue recovers after a dead owner lease expires',()=>fixture(async({root,store,runner,calls})=>{const q=await queue(store),owner=crypto.randomUUID();await store.action({action:'claim',id:q.id,owner});await store.action({action:'item',id:q.id,owner,itemId:q.items[0].id,status:'running',jobId:'persisted-job',checkpoint:{submitted:true}});const saved=await store.get(q.id);saved.leaseUntil=Date.now()-1;await fs.writeFile(path.join(root,'workspace/work-queue',q.id+'.json'),JSON.stringify(saved));await runner(async()=>({status:'completed',results:[{file:'recovered.png'}]})).tick();assert.equal((await store.get(q.id)).status,'completed');assert.equal(calls[0].route,'/job-status');}));
 test('stop before claim cannot be undone by a stale scheduler selection',()=>fixture(async({store})=>{const q=await queue(store);await store.action({action:'stop',id:q.id});await assert.rejects(store.action({action:'claim',id:q.id,owner:crypto.randomUUID()}),/dừng/);}));
+
+test('a transient Windows commit failure never repeats inference',()=>fixture(async({store,runner,calls})=>{
+ const q=await queue(store),action=store.action;
+ let failures=0;
+ store.action=async body=>{
+  if(body.action==='item'&&body.status==='completed'&&failures++===0)
+   throw Object.assign(Error('busy'),{code:'EPERM'});
+  return action(body);
+ };
+ await runner(async()=>({results:[{file:'once.png'}]})).tick();
+ assert.equal((await store.get(q.id)).status,'completed');
+ assert.equal(calls.length,1);
+ assert.equal(failures,2);
+}));
+
+test('delayed registration after lost submit is polled without resubmitting',()=>fixture(async({store,runner,calls})=>{
+ const q=await queue(store);
+ let polls=0;
+ await runner(async route=>{
+  if(route==='/character-render')throw Object.assign(Error('offline'),{code:'AI_CONNECTION'});
+  return ++polls<3?{status:'unknown'}:{status:'completed',results:[{file:'registered.png'}]};
+ }).tick();
+ assert.equal((await store.get(q.id)).status,'completed');
+ assert.equal(calls.filter(c=>c.route==='/character-render').length,1);
+}));

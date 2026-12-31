@@ -487,3 +487,17 @@ body[data-studio-task="chroma"] .settings-panel>#chromaGeneratorPanel{padding-bo
   overflow: visible;
   overflow-wrap: anywhere;
 }
+
+.jobs-overview .history-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}
+.jobs-overview .history-tools input{flex:1 1 240px;min-width:0;max-width:100%;padding:10px 12px;border:1px solid currentColor;border-radius:10px;color:inherit;background:transparent}
+.jobs-overview .history-tools span{font-size:13px;opacity:.8}
+.jobs-overview .history-error{overflow-wrap:anywhere;margin:6px 0;font-size:13px}
+.jobs-overview .jobs-filters{flex-wrap:wrap}
+.jobs-overview .job-card[hidden],.jobs-overview .history-tools button[hidden]{display:none!important}
+
+.prompt-manager .prompt-task-editors .prompt-editor-actions{grid-template-columns:repeat(3,minmax(0,1fr))}
+.prompt-manager button[data-replace]{border-color:#f5a443;color:#f5a443}
+.prompt-default-tools{display:flex;align-items:center;justify-content:space-between;color:var(--accent)}
+.prompt-default-tools details{margin-left:auto;text-align:right}
+.prompt-default-tools summary{cursor:pointer;list-style:none;font-size:20px;padding:0 12px}
+@media(max-width:1050px) and (min-width:761px),(max-width:540px){.prompt-manager .prompt-task-editors .prompt-editor-actions{grid-template-columns:1fr}}

@@ -34,10 +34,8 @@ def main():
     started = time.perf_counter()
     with urlopen(f'http://127.0.0.1:{AI_PORT}/health') as response:
         health = json.load(response)
-    revision = hashlib.sha256(b''.join((ROOT/name).read_bytes() for name in (
-        'ai_service.py', 'services/ai/features/object_removal/service.py',
-        'services/ai/features/tryon/catvton_inputs.py', 'services/ai/features/tryon/idm_runtime.py',
-        'services/ai/security/local_request.py', 'vendor/CatVTON/model/pipeline.py', 'vendor/CatVTON/utils.py'))).hexdigest()
+    revision = hashlib.sha256(b''.join((ROOT/name).read_bytes() for name in
+        json.loads((ROOT/'version.json').read_text(encoding='utf-8'))['aiSources'] if (ROOT/name).is_file())).hexdigest()
     assert health['revision'] == revision, 'Restart AI service to load current code.'
     sample = 'object-removal-benchmark/01-flat-1/source.png'
     segmented = post('segment', {'sampleId': sample, 'points': [{'x':480,'y':320,'label':1}]})
@@ -57,6 +55,7 @@ def main():
                 confirmedPrompts={'prompt':prompt,'negativePrompt':''},
                 autoRetry=False, livePreview=False,
                 jobId='object-removal-live-smoke')
+    body['steps'] = 40
     result = post('inpaint', body)
     directory = ROOT/result['directory']
     source = np.asarray(Image.open(resolve_sample(ROOT, sample)).convert('RGB'))
@@ -67,6 +66,7 @@ def main():
     assert outside_max == 0
     assert result['effectiveSettings']['maxSide'] == 1024
     assert result['effectiveSettings']['steps'] == 40
+    assert result['results'][0]['removalCheck']['quality']['evidenceWeight'] > 0
     report = dict(ok=True, revision=revision, servicePid=health['pid'],
                   samCoverage=segmented['coverage'], detectorMaskMethod=detected['maskMethod'],
                   detectedCount=detected['count'], sourceSize=[960,640],

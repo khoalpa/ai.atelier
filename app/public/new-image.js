@@ -8,7 +8,7 @@ window.NewImage=(()=>{
     size:Number(value('chromaSize')),
     aspectRatio:value('chromaAspect'),framing:value('chromaFraming'),steps:Number(value('chromaQuality')),guidance:Number(value('chromaGuidance')),
     count:Number(value('chromaCount')),quality:['fast','balanced','quality'].includes(globalThis.AtelierApp.textQuality)?globalThis.AtelierApp.textQuality:'custom',
-    skipLayerGuidance:el('chromaSlg').checked};}
+    geometryGuard:el('geometryGuard').checked,skipLayerGuidance:el('chromaSlg').checked};}
   async function api(path,body){
     const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Không thể thực hiện yêu cầu.');return result;
@@ -16,7 +16,11 @@ window.NewImage=(()=>{
   function sync(){
     const model=value('textToImageModel'),klein=model==='flux-2-klein-4b';
     el('chromaGuidance').disabled=klein;if(klein)el('chromaGuidance').value='1';
-    el('chromaSlgLabel').hidden=true;el('chromaSlg').checked=false;
+    const slg=el('chromaSlg'),sd35=model==='sd35-medium';
+    el('chromaSlgLabel').hidden=!sd35;
+    el('geometryGuardLabel').hidden=!sd35;
+    if(!sd35||slg.atelierModel!==model)slg.checked=sd35;
+    slg.atelierModel=model;
     const [a,b]=value('chromaAspect').split(':').map(Number),size=Number(value('chromaSize'));
     const w=Math.max(256,Math.round(size*Math.sqrt(a/b)/32)*32),h=Math.max(256,Math.round(size*Math.sqrt(b/a)/32)*32);
     el('newImageDimensions').textContent=`Ảnh tạo: ${w} × ${h} px · chọn một phương án để hoàn thiện.${model==='flux-chroma1-hd'?' Chroma có thể cần nhiều phút mỗi ảnh.':''}`;
@@ -43,9 +47,22 @@ window.NewImage=(()=>{
     return result;
   }
   function schedule(){clearTimeout(timer);sequence++;valid=null;timer=setTimeout(()=>{if(value('chromaPrompt').trim())check().catch(error=>{el('newImagePlan').textContent=error.message;});},700);}
+  function geometryReport(g){
+    if(!g?.attempts?.length)return '';
+    const messages={
+      'crop':'vật thể chạm khung','extra-legs':'nghi thừa chân ghế','hidden-legs':'không thấy đủ chân ghế',
+      'handle':'không thấy quai','lens-count':'không thấy hai tròng','uneven-lenses':'tròng lệch',
+      'lens-crossing':'thanh ngang qua tròng','detached-arm':'càng kính rời','missing-outline':'thiếu đường viền',
+      'bridge':'cầu kính có thể bị đứt','front-view':'nghi góc chính diện thay vì góc nghiêng',
+      'wheel-pair':'không thấy rõ hai bánh xe cùng trục ngang','split-lens':'càng kính có thể che tròng'
+    };
+    const history=g.attempts.map(a=>'Seed '+a.seed+' · '+(a.issues.map(i=>messages[i]||i).join(', ')||'không phát hiện lỗi')).map(esc);
+    return '<details><summary>'+ (g.needsReview?'Cần kiểm tra hình học':'Đã kiểm tra hình học')+' · '+history.length+' lượt</summary>'+history.join('<br>')+'</details>';
+  }
   function render(){
     el('chromaGallery').innerHTML=cards.map((item,index)=>`<article class="result-card ${selected===index?'new-image-selected':''}">
       <img src="${esc(item.image||globalThis.AtelierApp.outputUrl(item.file))}" alt="Phương án ${index+1}, seed ${esc(item.seed)}" data-new-open="${index}">
+      ${geometryReport(item.geometry)}
       <p>${esc(globalThis.AtelierApp.textToImageModels.get(item.model)?.name||item.model||'Ảnh đã lưu')} · seed ${esc(item.seed)}<br>${esc(item.width||'')} × ${esc(item.height||'')} ${item.method==='upscale'?'· phóng lớn giữ bố cục':item.method==='detail'?'· tinh chỉnh AI':''}</p>
       <div class="new-image-card-actions"><button type="button" class="${selected===index?'':'primary'}" data-new-select="${index}">${selected===index?'Đã chọn':'Chọn ảnh này'}</button><details><summary aria-label="Thêm hành động">•••</summary><button type="button" data-new-evaluate="${index}">Đánh giá với prompt</button><a class="button-link" href="${esc(item.image||globalThis.AtelierApp.outputUrl(item.file))}" download>Tải ảnh</a></details></div></article>`).join('');
     let assessment=el('promptResultAssessment');if(!assessment){assessment=document.createElement('section');assessment.id='promptResultAssessment';assessment.className='prompt-result-assessment';assessment.hidden=true;el('chromaGallery').after(assessment);}let host=el('newImageFinish');if(!host){host=document.createElement('section');host.id='newImageFinish';host.className='new-image-finish';assessment.after(host);}
@@ -106,7 +123,7 @@ window.NewImage=(()=>{
     const blob=await response.blob();await globalThis.AtelierApp.uploadSourceImage(new File([blob],'anh-moi-chinh-sua.png',{type:blob.type}));
     if(globalThis.AtelierApp.activityState?.jobId)globalThis.AtelierApp.dismissedProgressJobs.add(globalThis.AtelierApp.activityState.jobId);
     for(const id of ['activityCenter','editorLiveProgress','chromaLiveProgress','editorPromptTrace','chromaPromptTrace'])if(el(id))el(id).hidden=true;
-    el('accessoryPreset').value='custom';globalThis.AtelierApp.applyPreset('custom');
+    el('accessoryPreset').value='custom';el('accessoryPreset').dispatchEvent(new Event('change'));
     globalThis.AtelierApp.setStudioMode(mode);globalThis.AtelierApp.setTool('add');globalThis.AtelierApp.activateAppView('create');
     globalThis.AtelierApp.setMessage('Đã mở ảnh trong Studio. Chọn công cụ, khoanh vùng và nhập yêu cầu.','success');
   }
@@ -125,7 +142,7 @@ window.NewImage=(()=>{
     el('newImageCheck').textContent='Kiểm tra mô tả';
     el('newImagePlan').hidden=true;
     for(const id of ['chromaPrompt','chromaNegativePrompt'])el(id).addEventListener('input',schedule);
-    for(const id of ['chromaAspect','chromaFraming','chromaCount','chromaSize','textToImageModel'])el(id).addEventListener('change',()=>{sync();schedule();});
+    for(const id of ['chromaAspect','chromaFraming','chromaCount','chromaSize','textToImageModel','chromaSlg'])el(id).addEventListener('change',()=>{sync();schedule();});
     el('newImageCheck').addEventListener('click',()=>check(payload(),true).catch(error=>{el('newImagePlan').hidden=false;el('newImagePlan').textContent=error.message;}));
     document.addEventListener('click',event=>{
       const select=event.target.closest('[data-new-select]'),open=event.target.closest('[data-new-open]'),finish=event.target.closest('[data-new-refine]'),ratio=event.target.closest('[data-new-image-ratio]'),evaluate=event.target.closest('[data-new-evaluate]');

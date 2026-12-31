@@ -15,3 +15,13 @@ node('chromaNegativePrompt').value='';node('promptBuilderPreset').onchange({targ
 node('promptBuilderPreset').value='product';node('promptBuilderPresetVersion').value='quality-v1';node('promptBuilderPresetVersion').onchange();assert.equal(node('promptBlock-style').value,catalog.promptQuality.baseline.featurePresets['promptBuilder.presets'].product.style);
 node('promptBuilderPresetVersion').value='quality-v2';node('promptBuilderPresetVersion').onchange();assert.equal(node('promptBlock-style').value,catalog.featurePresets['promptBuilder.presets'].product.style);assert.equal(node('promptBlock-subject').value,'One blue shirt');
 console.log('OK: model-loading race, restored preview, conflicts and unsupported negative prompt feedback.');
+const previous=catalog.promptQuality.revisions.find(r=>r.id==='quality-v3')?.previousPresets;
+if(previous){
+  assert.equal(node('promptBlock-composition').value,previous.product.composition);
+  node('chromaNegativePrompt').value='manual exclusion';
+  node('promptBuilderPresetVersion').value='quality-v3';
+  node('promptBuilderPresetVersion').onchange();
+  assert.equal(node('promptBlock-composition').value,catalog.featurePresets['promptBuilder.presets'].product.composition);
+  assert.equal(node('promptBlock-subject').value,'One blue shirt');
+  assert.equal(node('chromaNegativePrompt').value,'manual exclusion');
+}

@@ -69,7 +69,7 @@
  }
 
  const maskContexts=['maskCtx','protectCtx','manualProtectCtx'];
- const fieldIds=['notes','labelSelect','brushSize','enhanceMethod','residueMode','enhanceLevel','enhanceScope','enhanceProfile'];
+ const fieldIds=['notes','labelSelect','inpaintFillMode','brushSize','enhanceMethod','residueMode','enhanceLevel','enhanceScope','enhanceProfile'];
  async function saveDraft(){
   const app=global.AtelierApp;
   if(!app.current||!app.sourceImage)return;
@@ -103,6 +103,12 @@
     app.studioTaskMasks=draft.otherTasks;
     maskContexts.forEach((context,i)=>app[context].putImageData(draft.masks[i],0,0));
     for(const [id,value] of Object.entries(draft.fields)){const field=byId(id);if(field)field.value=value;}
+    if(draft.fields.labelSelect)byId('labelSelect')?.dispatchEvent(new Event('change'));
+    const fill=byId('inpaintFillMode');
+    if(fill&&!fill.disabled&&['background','base_layer','reconstruct_body','restore_person'].includes(draft.fields.inpaintFillMode)){
+      fill.value=draft.fields.inpaintFillMode;
+      fill.dispatchEvent(new Event('change'));
+    }
     app.aiPoints=draft.points;
     app.setTool(draft.tool||'add');
     app.render();

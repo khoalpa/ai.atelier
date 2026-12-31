@@ -65,6 +65,7 @@ function activateAppView(name) {
 
 function switchTaskMask(next){
   if(next===studioMode||!deps.current||!deps.sourceImage||!deps.maskCanvas.width||!deps.maskCanvas.height)return;
+  globalThis.RemovalTools?.stop();
   studioTaskMasks[studioMode]={imageId:deps.current.id,width:deps.maskCanvas.width,height:deps.maskCanvas.height,editable:deps.maskCtx.getImageData(0,0,deps.maskCanvas.width,deps.maskCanvas.height),protected:deps.protectCtx.getImageData(0,0,deps.protectCanvas.width,deps.protectCanvas.height),points:deps.aiPoints.map((point)=>({...point})),history:[...deps.history],notes:deps.$('notes').value,label:deps.$('labelSelect').value};
   const saved=studioTaskMasks[next];
   studioTaskMasks[studioMode].manualProtected=deps.manualProtectCtx.getImageData(0,0,deps.manualProtectCanvas.width,deps.manualProtectCanvas.height);
@@ -97,10 +98,11 @@ function characterSubjectAction(step){
 }
 
 function refreshStudioReadiness(){
+  if(studioMode==='inpaint'&&typeof syncRemovalFillMode==='function')syncRemovalFillMode();
   const status=deps.$('studioReadiness');if(!status)return;
   if(studioMode==='outpaint')refreshOutpaintPreview();
   const hasSource=Boolean(deps.current&&deps.sourceImage),hasMask=deps.editableMaskStats().selected>0,hasReference=Boolean(deps.garmentDataUrl),autoMask=Boolean(deps.$('autoMaskToggle')?.checked);
-  const modelSelect=studioMode==='outpaint'?deps.$('outpaintModel'):studioMode==='inpaint'?deps.$('inpaintModelSelect'):studioMode==='chroma'?deps.$('textToImageModel'):isDescriptionTryon()?deps.$('tryonDescriptionModel'):deps.$('tryonModelSelect'),hasModel=Boolean(modelSelect?.value&&!modelSelect.disabled);
+  const modelSelect=studioMode==='outpaint'?deps.$('outpaintModel'):studioMode==='inpaint'?deps.$('inpaintModelSelect'):studioMode==='chroma'?deps.$('textToImageModel'):isDescriptionTryon()?deps.$('tryonDescriptionModel'):deps.$('tryonModelSelect'),hasModel=Boolean(modelSelect?.value&&!modelSelect.disabled)||(studioMode==='inpaint'&&deps.$('inpaintFillMode')?.value==='background'&&deps.$('removalEngine')?.value==='local');
   window.ImageEnhancement?.sync();
   window.Makeup?.sync();
   window.Character?.sync();
@@ -218,13 +220,26 @@ function setExperienceMode(mode){
   window.AtelierStore?.set({experience:next});
   deps.$('simpleExperienceButton').classList.toggle('active',next==='simple');deps.$('expertExperienceButton').classList.toggle('active',next==='expert');
   deps.$('simpleExperienceButton').setAttribute('aria-pressed',String(next==='simple'));deps.$('expertExperienceButton').setAttribute('aria-pressed',String(next==='expert'));
-  deps.$('experienceHint').textContent=next==='simple'?'Chỉ hiển thị những lựa chọn cần thiết để tạo kết quả.':'Hiển thị model, seed, LoRA, pipeline và các thông số kiểm định.';
+  deps.$('experienceHint').textContent=next==='simple'?'Chọn ảnh và mô tả yêu cầu. Các thiết lập nâng cao đã lưu vẫn được áp dụng.':'Điều chỉnh model, seed, LoRA và thông số kiểm định trong từng công cụ.';
 }
 
 function setStudioMode(mode){
   const nextMode=['tryon','inpaint','outpaint','chroma','enhance','makeup','character','body'].includes(mode)?mode:'tryon';
   if(nextMode!=='chroma')switchTaskMask(nextMode);
   studioMode=nextMode;localStorage.setItem('studioMode',studioMode);document.body.dataset.studioTask=studioMode;
+  const protectOption=deps.$('protectRegionOption');
+  if(protectOption){
+    protectOption.hidden=studioMode!=='inpaint';
+    if(protectOption.hidden&&deps.$('regionMergeMode').value==='protect')deps.$('regionMergeMode').value='replace';
+  }
+  if(studioMode==='inpaint'){
+    const label=deps.$('labelSelect');
+    if(!label.dataset.removalStarted){
+      label.dataset.removalStarted='true';
+      if(label.value==='full_body'&&!studioTaskMasks.inpaint)label.value='custom';
+    }
+    label.dispatchEvent(new Event('change'));
+  }
   window.AtelierStore?.set({task:studioMode});
   const secondStep=document.querySelector('.journey-steps li:nth-child(2)'),thirdStep=document.querySelector('.journey-steps li:nth-child(3)');
   if(secondStep){secondStep.dataset.stepTarget='addTool';secondStep.querySelector('strong').textContent='Chọn vùng';secondStep.querySelector('small').textContent='Vẽ hoặc dùng AI';}
@@ -264,7 +279,7 @@ function setupExperience() {
   const journey=deps.$('journeyContent');
   const chromaJourney=document.createElement('section');chromaJourney.className='chroma-journey';chromaJourney.innerHTML=`<p class="eyebrow">BẮT ĐẦU NHANH</p><h3>Ý tưởng ảnh mới</h3><p>Chọn gợi ý hoặc viết mô tả riêng trong bảng Thiết lập.</p><div class="chroma-prompt-presets"><button type="button" data-chroma-prompt="${deps.escapeHtml(window.ATELIER_PROMPTS.ui.quickIdea1)}">Ảnh sản phẩm</button><button type="button" data-chroma-prompt="${deps.escapeHtml(window.ATELIER_PROMPTS.ui.quickIdea2)}">Chân dung thời trang</button><button type="button" data-chroma-prompt="${deps.escapeHtml(window.ATELIER_PROMPTS.ui.quickIdea3)}">Chiến dịch tối giản</button></div><div class="chroma-size-shortcuts"><span>Tỷ lệ nhanh</span><button type="button" data-new-image-ratio="1:1">1:1</button><button type="button" data-new-image-ratio="4:5">4:5</button><button type="button" data-new-image-ratio="16:9">16:9</button><button type="button" data-chroma-library>Xem ảnh gần đây</button></div>`;
   journey.appendChild(chromaJourney);for(const button of chromaJourney.querySelectorAll('[data-chroma-prompt]'))button.addEventListener('click',()=>{deps.$('chromaPrompt').value=button.dataset.chromaPrompt;deps.$('chromaPrompt').dispatchEvent(new Event('input'));deps.$('chromaPrompt').focus();});for(const button of chromaJourney.querySelectorAll('[data-chroma-size]'))button.addEventListener('click',()=>{deps.$('chromaSize').value=button.dataset.chromaSize;deps.$('chromaSize').dispatchEvent(new Event('change'));});chromaJourney.querySelector('[data-chroma-library]').addEventListener('click',()=>activateAppView('library'));
-  const moveIds=['sourceImageFile','imageSelect','labelSelect','addTool','brushSize','overlayOpacity','notes','saveButton'];
+  const moveIds=['sourceImageFile','imageSelect','labelSelect','garmentSide','addTool','brushSize','overlayOpacity','notes','saveButton'];
   const moved=new Set();
   for(const id of moveIds){const node=deps.$(id);if(!node)continue;let block=node.closest('label,.tool-group,.button-row')||node;if(block.classList.contains('button-row')&&id==='addTool')block=node.closest('.tool-group');if(block&&!moved.has(block)){journey.appendChild(block);moved.add(block);}}
   const aiActions=deps.$('aiActions');if(aiActions)journey.appendChild(aiActions);
@@ -304,17 +319,39 @@ function setupExperience() {
   }
   // Keep the same order in both task panels: model, task inputs, common settings, advanced, run.
   if(inpaint){
+    const guard = deps.$('garmentGuard');
+    const syncGuard = () => {
+      for (const field of deps.$('garmentOptions').querySelectorAll('input,select')) {
+        field.disabled = !guard.checked || (field.id === 'garmentRepair' && !deps.$('garmentSeams').checked);
+      }
+    };
+    guard.addEventListener('change', syncGuard);
+    deps.$('garmentSeams').addEventListener('change', syncGuard);
+    syncGuard();
     const quick=document.createElement('fieldset');quick.className='quick-quality inpaint-quality';quick.innerHTML='<legend>Chất lượng</legend><select id="inpaintQualityPreset" hidden><option value="fast">Nhanh</option><option value="balanced" selected>Cân bằng</option><option value="detail">Chi tiết</option></select><div class="button-row" role="group" aria-label="Chất lượng xóa vật thể"><button type="button" data-inpaint-quality="fast">Nhanh</button><button type="button" data-inpaint-quality="balanced" class="active" aria-pressed="true">Cân bằng</button><button type="button" data-inpaint-quality="detail">Chi tiết</button></div><small>Chọn mức phù hợp; hệ thống tự đặt độ phân giải và số bước.</small>';
     deps.$('inpaintFillMode').closest('.studio-prompt-group').after(quick);deps.$('inpaintQualityPreset').addEventListener('change',(event)=>{applyInpaintModelSettings(true);for(const button of quick.querySelectorAll('[data-inpaint-quality]')){const active=button.dataset.inpaintQuality===event.target.value;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));}deps.setMessage(`Đã chọn chế độ ${event.target.selectedOptions[0].text.toLowerCase()} theo model hiện tại.`,'success');});
     for(const button of quick.querySelectorAll('[data-inpaint-quality]'))button.addEventListener('click',()=>{deps.$('inpaintQualityPreset').value=button.dataset.inpaintQuality;deps.$('inpaintQualityPreset').dispatchEvent(new Event('change'));});
     const grid=deps.$('inpaintSeed').closest('.compact-grid'),advanced=document.createElement('details');
     advanced.className='advanced-panel';advanced.innerHTML='<summary>Thiết lập nâng cao</summary><div class="compact-grid"></div>';
     grid.after(advanced);
-    advanced.after(deps.$('studioLoraPanel'));
+    advanced.append(deps.$('studioLoraPanel'),deps.$('fabricEffect').closest('fieldset'),deps.$('garmentGuard').closest('fieldset'));
+    for(const id of ['removeEdgeHalo','removeContactShadow'])deps.$('surfaceTools').append(deps.$(id).closest('label'));
+    quick.querySelector('legend').textContent='3 · Chất lượng';
+    const regions=inpaint.querySelector('.ai-region-panel');
+    deps.$('removalTools').after(regions);
+    deps.$('surfaceTools').before(inpaint.querySelector('.inpaint-target-group'));
+    advanced.append(deps.$('inpaintFillModePrompt').closest('.studio-result-instructions'));
+    regions.querySelector('summary').textContent='Tìm và chọn theo mô tả';
+    advanced.append(deps.$('faceStrength').closest('section'));
+    const protection=deps.$('garmentGuard').closest('fieldset');
+    protection.querySelector('legend').textContent='Bảo toàn cấu trúc và trang phục';
+    deps.$('garmentSeams').parentElement.lastChild.textContent='Giữ đường thẳng, đường may và nếp gấp';
+    deps.$('garmentRepair').parentElement.lastChild.textContent='Nối các đoạn có hai đầu khớp nhau';
     const advancedGrid=advanced.querySelector('.compact-grid');
     for(const id of ['inpaintModelSelect','inpaintSeed','maskExpand','maskBlur','inpaintSteps','inpaintStrength','inpaintGuidance','cropPadding','inpaintResolution','inpaintObjectLabel'])advancedGrid.appendChild(deps.$(id).closest('label'));
     advanced.appendChild(deps.$('inpaintNegativePrompt').closest('.studio-prompt-group'));
     quick.appendChild(deps.$('inpaintCount').closest('label'));
+    quick.after(deps.$('removalBudget'),deps.$('removalArchive'));
     grid.remove();deps.$('inpaintFillMode').addEventListener('change',refreshStudioReadiness);
   }
   if(tryon){
@@ -336,8 +373,8 @@ function setupExperience() {
   deps.$('tryonModelSelect')?.addEventListener('change',refreshStudioReadiness);
   deps.$('textToImageModel')?.addEventListener('change',refreshStudioReadiness);deps.$('chromaPrompt')?.addEventListener('input',refreshStudioReadiness);
   deps.$('autoMaskToggle')?.addEventListener('change',refreshStudioReadiness);deps.applyManagedPromptDefaults();setStudioMode(localStorage.getItem('studioMode')||'tryon');
-  for(const node of document.querySelectorAll('.advanced-panel,.lora-panel'))node.classList.add('expert-only');
-  for(const id of ['batchTryonButton','cancelJobButton','resumeJobButton','tryonSeed','inpaintSeed','inpaintCount'])deps.$(id)?.closest('label,button')?.classList.add('expert-only');
+  for(const node of document.querySelectorAll('.advanced-panel:not(#removalArchive),.lora-panel'))node.classList.add('expert-only');
+  for(const id of ['batchTryonButton','tryonSeed','inpaintSeed','inpaintCount'])deps.$(id)?.closest('label,button')?.classList.add('expert-only');
   deps.$('simpleExperienceButton')?.addEventListener('click',()=>setExperienceMode('simple'));deps.$('expertExperienceButton')?.addEventListener('click',()=>setExperienceMode('expert'));setExperienceMode(localStorage.getItem('studioExperience')||'simple');
   deps.$('studioPrimaryAction')?.addEventListener('click',()=>{const command=deps.$('studioPrimaryAction').dataset.command;if(command==='run'||command==='character-primary'){if(deps.activeJobId)return deps.setMessage('Một tác vụ đang chạy; hãy đợi hoàn tất hoặc hủy tác vụ hiện tại.','error');(command==='character-primary'?()=>window.Character.run():['character','body'].includes(studioMode)?()=>window.Character.run():studioMode==='makeup'?()=>window.Makeup.run():studioMode==='enhance'?()=>window.ImageEnhancement.run():studioMode==='outpaint'?runOutpaint:studioMode==='inpaint'?deps.runInpaint:studioMode==='chroma'?deps.runChromaGenerate:deps.runTryon)();}else if(command==='cancel')deps.cancelActiveJob().catch((error)=>deps.setMessage(error.message,'error'));else if(command==='results'){deps.showGenerationResult(deps.activityState);}else if(command==='edge-guides'){window.ImageEnhancement.pickMissingPoint();}else if(command==='character-preview'){window.Character.preview();}else if(command==='character-anatomy'){window.Character.openAnatomy();}else if(command==='character-subject'){window.Character.subjectAction().run();}else if(command==='character-settings'){window.Character.focus();}else if(command==='makeup-settings'){window.Makeup.focus();}else if(command==='enhance-settings'){deps.$('studioEnhancePanel').scrollIntoView({block:'center'});deps.$('enhanceRefresh').focus();}else if(command==='models')deps.openModelManager();else if(command==='prompt'){tryonPromptField().scrollIntoView({behavior:'smooth',block:'center'});tryonPromptField().focus();}else if(command==='garment')deps.$('garmentFile').click();else if(command==='frame')deps.$('outpaintWidth').focus();else if(command==='mask'){deps.setTool('add');deps.$('addTool').focus();}else deps.$('sourceImageFile').click();});
   deps.$('studioCommandToggle')?.addEventListener('click',()=>{if(studioCommandCollapseTimer){clearTimeout(studioCommandCollapseTimer);studioCommandCollapseTimer=null;}const collapse=!deps.$('studioCommandBar').classList.contains('is-collapsed');studioCommandManuallyCollapsed=collapse;setStudioCommandCollapsed(collapse);});

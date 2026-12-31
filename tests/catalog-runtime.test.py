@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as directory:
             assert catalog.task_prompt(task)==value['components'][component]
             assert catalog.task_prompt(task,'negative')==value['components']['outpaint.negative']
         description='white linen shirt'
-        expected='Replace the clothing or object inside the selected region with: white linen shirt. Fit the new item naturally to the person and perspective. Preserve identity, face, pose, anatomy, lighting, background and all protected details outside the selected region.'
+        expected=value['templates']['outfitDescription'].replace('{description}', description)
         assert catalog.task_prompt('outfit-description',description=description)==expected
         value['templates']['outfitDescription']='Wear {description}.'
         file.write_text(json.dumps(value),encoding='utf-8')

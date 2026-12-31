@@ -10,6 +10,7 @@ from PIL import Image
 root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root))
 from services.ai.features.tryon.idm_runtime import canvas_size, description_for, negative_description_for, generate
+from services.ai.prompting.catalog import prompt_template
 
 assert canvas_size(512)==(384,512)
 assert canvas_size(960)==(720,960)
@@ -43,11 +44,11 @@ assert captured['cloth'].max()==1 and captured['cloth'].min()>.9
 assert not np.asarray(captured['mask_image'])[:16].any(), 'Letterbox padding must not be editable'
 assert 'condition_image' not in captured
 assert captured['strength']==1.0
-assert prompts==['model is wearing an upper body garment','a photo of an upper body garment']
+assert prompts==[prompt_template('idm.person',description='an upper body garment'),'a garment photo showing an upper body garment']
 prompts.clear()
 mask.paste(0,(0,0,37,120))
 generate(Pipe(),image,image,mask,image,'overall',call,garment_description='a green knee-length A-line dress',garment_negative_description='trousers, layered skirt',width=64,height=128)
-assert prompts==['model is wearing a green knee-length A-line dress','a photo of a green knee-length A-line dress']
+assert prompts==[prompt_template('idm.person',description='a green knee-length A-line dress'),'a garment photo showing a green knee-length A-line dress']
 assert negatives[-2]=='monochrome, lowres, bad anatomy, worst quality, low quality, trousers, layered skirt'
 assert set(np.asarray(captured['mask_image']).ravel().tolist())=={0,255}, 'Binary edit masks must stay binary after resizing'
 for invalid in ['', 'x'*401, 123]:

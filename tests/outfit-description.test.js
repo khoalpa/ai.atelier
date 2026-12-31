@@ -16,6 +16,10 @@ function harness({batch=false,category='upper_body',auto=false,cancel=false}={})
   assert.equal(request.editableMask,'manual-mask');assert.equal(request.protectedDetailMask,'protected');
   assert.equal(request.processingMode,'outfit-description');assert.equal(request.semanticCheck,false);assert.equal(request.confirmedPrompts.prompt,'Replace clothing');assert(!('garmentImage' in request));
   assert.equal(h.controls.resultsGrid.cards.length,2,'Source card and selectable result must both exist');
+  h=harness({auto:true});h.controls.opaqueNavyInsert={checked:true};await h.run();
+  request=h.calls.find(c=>c.url==='/api/inpaint').body;
+  assert.equal(request.opaqueNavyInsert,true);assert.equal(request.editableMask,'manual-mask');
+  assert.equal(request.protectedDetailMask,'protected');
   h=harness({cancel:true});await h.run();assert.equal(h.calls.length,1,'Cancelling prompt confirmation must not generate');
   h=harness({batch:true});await h.run();const requests=h.calls.filter(c=>c.url==='/api/inpaint').map(c=>c.body);
   assert.equal(requests.length,2);assert.equal(requests[0].editableMask,'auto-a');assert.equal(requests[1].editableMask,'auto-b');assert.equal(requests[1].protectedDetailMask,'protect-b');assert.equal(requests[1].seed,142);

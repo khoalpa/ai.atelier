@@ -11,6 +11,12 @@ try{
  assert.equal(listModes(file)[0].prompt,prompt);
  saveMode(file,{id:'base_layer',reset:true});assert.equal(listModes(file)[0].prompt,JSON.parse(fs.readFileSync(file)).defaults.processingModes.base_layer.prompt);
  assert.equal(listModes(file)[2].prompt,'Continuous beige studio backdrop');
+ saveMode(file,{id:'base_layer',action:'replace',prompt:'My default'});
+ saveMode(file,{id:'base_layer',prompt:'Current'});
+ assert.equal(saveMode(file,{id:'base_layer',reset:true})[0].prompt,'My default');
+ assert.equal(saveMode(file,{id:'base_layer',action:'factory'})[0].prompt,JSON.parse(fs.readFileSync(file)).defaults.processingModes.base_layer.prompt);
+ assert.equal(listModes(file)[2].prompt,'Continuous beige studio backdrop');
+ assert.throws(()=>saveMode(file,{id:'base_layer',action:'replace',prompt:' '}));
  const before=fs.readFileSync(file,'utf8');
  for(const body of [{id:'unknown',prompt:'x'},{id:'background',prompt:''},{id:'background',prompt:'x'.repeat(16001)}])assert.throws(()=>saveMode(file,body));
  assert.equal(fs.readFileSync(file,'utf8'),before);assert(fs.readdirSync(path.join(temp,'backups/prompts')).length>0);

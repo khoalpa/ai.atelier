@@ -30,7 +30,11 @@ from tempfile import TemporaryDirectory
 segment=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='segment_object_mask')
 class Predictor:
     calls=0
-    def set_image(self,image): self.image=image
+    encoded=0
+    def set_image(self,image):
+        self.encoded+=1
+        self.image=image
+        self._features={"image_embed":image.copy()}
     def predict(self,point_coords,point_labels,multimask_output):
         self.calls+=1
         selected=np.zeros((120,160),dtype=np.float32)
@@ -45,4 +49,13 @@ with TemporaryDirectory() as directory:
     result=ns['segment_object_mask']({'sampleId':'object.png','points':[{'x':30,'y':30},{'x':120,'y':40}]})
     final=np.asarray(result['mask'])
     assert final[30,30]>0 and final[40,120]>0 and predictor.calls==2
+    query={'sampleId':'object.png','points':[{'x':30,'y':30}]}
+    ns['segment_object_mask'](query)
+    assert predictor.encoded==1
+    predictor.set_image(np.zeros((120,160,3),dtype=np.uint8))
+    ns['segment_object_mask'](query)
+    assert predictor.encoded==3, "another workflow replaced the embedding"
+    Image.new('RGB',(160,120),'blue').save(sample)
+    ns['segment_object_mask'](query)
+    assert predictor.encoded==4, "same path with changed pixels"
 print('OK: floating SAM masks and separate prompts for disconnected objects work together.')

@@ -7,7 +7,7 @@ const guidance=read(path.join(__dirname,'../app/public/studio-guidance.js'),'utf
 
 assert(html.includes('Sau khi xóa, bạn muốn thấy gì?'));
 assert(html.includes('<option value="background" selected>Phục hồi nền</option>'));
-assert(html.includes('Mô tả kết quả mong muốn <small>Không bắt buộc</small>'));
+assert(html.includes('Mô tả yêu cầu xóa <small>Không bắt buộc</small>'));
 assert(navigation.includes('data-inpaint-quality="balanced" class="active"'));
 assert(navigation.includes("quick.appendChild($('inpaintCount').closest('label'))"));
 assert(navigation.includes("studioMode==='inpaint'?(inpaintCount===1?'Xóa vật thể':`Tạo ${inpaintCount} phương án`)"));

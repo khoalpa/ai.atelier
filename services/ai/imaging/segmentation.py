@@ -1,6 +1,7 @@
 """AI Atelier: imaging.segmentation."""
 from PIL import Image, ImageFilter, ImageOps
 from pathlib import Path
+from functools import lru_cache
 import base64
 import cv2
 import io
@@ -589,7 +590,18 @@ def segment_object_mask(body: dict) -> dict:
     protected=decode_mask(str(body["protectedDetailMask"]),source.size) if body.get("protectedDetailMask") else Image.new("L",source.size)
     model=load_predictor()
     with torch.inference_mode(),torch.autocast(device_type=device,dtype=torch.bfloat16,enabled=device=="cuda"):
-        model.set_image(np.asarray(source))
+        # Other workflows share this predictor. Reuse only its current embedding.
+        import hashlib, weakref
+        pixels = np.asarray(source)
+        key = (source.size, hashlib.blake2b(pixels, digest_size=16).digest())
+        embedding = (getattr(model, "_features", None) or {}).get("image_embed")
+        cached = getattr(model, "_atelier_embedding", None)
+        if embedding is None or cached is None or cached() is not embedding or getattr(model, "_atelier_key", None) != key:
+            model.set_image(pixels)
+            embedding = (getattr(model, "_features", None) or {}).get("image_embed")
+            if embedding is not None:
+                model._atelier_key = key
+                model._atelier_embedding = weakref.ref(embedding)
         masks,scores,_=model.predict(point_coords=coords,point_labels=labels,multimask_output=True)
         def rank(index):
             agreement=float((np.asarray(masks[index])[coords[:,1],coords[:,0]]==(labels>0)).mean())
@@ -632,12 +644,61 @@ def _boxes_to_sam_mask(source: Image.Image, boxes) -> Image.Image:
     return Image.fromarray(combined, mode="L")
 
 
-def transformer_detect_regions(source: Image.Image, kind: str, classes: list[str], confidence: float) -> dict:
+def _layer_mask(source, box, layer):
+    # A full suit box can extend to the skirt. Prompt SAM on the upper garment.
+    x, y, right, bottom = box
+    width = right - x
+    pad = round(.12 * width)
+    left, top = max(0, x-pad), max(0, y-pad)
+    crop = source.crop((left, top, min(source.width, right+pad), min(source.height, bottom+pad)))
+    local_box = np.array([x-left, y-top, right-left, min(bottom-y, 1.1*width)+y-top], np.float32)
+    predictor = load_predictor()
+    predictor.set_image(np.array(crop))
+    masks, scores, _ = predictor.predict(box=local_box, multimask_output=True)
+    outer = masks[scores.argmax()].astype(bool)
+    # Drop small detached fragments on foreground accessories.
+    _, ids, stats, _ = cv2.connectedComponentsWithStats(outer.astype(np.uint8))
+    outer = (ids != 0) & (stats[ids, cv2.CC_STAT_AREA] >= .004*width**2)
+    selected = outer
+    if layer in ("inner_top", "all_layers"):
+        selected = np.zeros_like(outer)
+        center = (x+right)//2-left
+        for fraction in (.45, .55, .36, .65):
+            row = y-top+round(width*fraction)
+            if row >= outer.shape[0]:
+                continue
+            # Only probe openings bounded by fabric on both sides.
+            edges = np.flatnonzero(outer[row])
+            gaps = [(a,b) for a,b in zip(edges,edges[1:]) if .05*width < b-a < .55*width and abs((a+b)/2-center)<.18*width]
+            if not gaps:
+                continue
+            a,b = min(gaps,key=lambda pair: abs(sum(pair)/2-center))
+            col = (a+b)//2
+            parts, quality, _ = predictor.predict(point_coords=np.array([[col,row]]), point_labels=np.array([1]), multimask_output=True)
+            for idx in quality.argsort()[::-1]:
+                part = parts[idx].astype(bool)
+                area = part.sum()
+                if quality[idx] < .75 or not part[row,col] or not .004*width**2 < area < .35*width**2:
+                    continue
+                if part[:y-top+round(.08*width)].any() or (part & outer).sum() > .1*area:
+                    continue
+                selected = part & ~outer
+                break
+            if selected.any():
+                break
+    if layer == "all_layers":
+        selected |= outer
+    result = Image.new("L", source.size)
+    result.paste(Image.fromarray(selected.astype(np.uint8)*255), (left,top))
+    return result
+
+
+def transformer_detect_regions(source: Image.Image, kind: str, classes: list[str], confidence: float, layer=None, scope=None) -> dict:
     if not classes:
         raise ValueError("Hãy nhập ít nhất một tên đối tượng")
-    model, processor = _transformer_detector(kind)
     items, boxes = [], []
     if kind == "grounding-dino":
+        model, processor = _transformer_detector(kind)
         text = ". ".join(classes) + "."
         inputs = processor(images=source, text=text, return_tensors="pt").to(device)
         with torch.inference_mode(): outputs = model(**inputs)
@@ -645,31 +706,124 @@ def transformer_detect_regions(source: Image.Image, kind: str, classes: list[str
         for index, (box, score, label) in enumerate(zip(result["boxes"], result["scores"], result["labels"])):
             coords = [round(float(value)) for value in box.tolist()];boxes.append(coords);items.append({"index":index,"label":str(label),"confidence":float(score),"box":coords})
     else:
-        task = "<OPEN_VOCABULARY_DETECTION>";prompt = task + ', '.join(classes)
-        inputs = processor(text=prompt, images=source, return_tensors="pt").to(device)
-        with torch.inference_mode(): generated = model.generate(input_ids=inputs["input_ids"], pixel_values=inputs["pixel_values"], max_new_tokens=512, num_beams=3)
-        text = processor.batch_decode(generated, skip_special_tokens=False)[0]
-        parsed = processor.post_process_generation(text, task=task, image_size=source.size).get(task, {})
+        from services.ai.models.florence_worker import detect
+        from services.ai.runtime.configuration import FLORENCE_ROOT
+        parsed = detect(ROOT, FLORENCE_ROOT, source, classes, device)
         for index, (box, label) in enumerate(zip(parsed.get("bboxes", []), parsed.get("bboxes_labels", parsed.get("labels", [])))):
             coords = [round(float(value)) for value in box];boxes.append(coords);items.append({"index":index,"label":str(label),"confidence":1.0,"box":coords})
     combined = np.zeros((source.height, source.width), dtype=np.uint8)
+    accepted = []
     for item in items:
-        single = _boxes_to_sam_mask(source, [item["box"]])
+        if scope and any(word in item["label"].lower() for word in ("blazer","jacket","cardigan","coat")):
+            single = _layer_mask(source, item["box"], "all_layers")
+        elif layer:
+            single = _layer_mask(source, item["box"], layer)
+            if not single.getbbox():
+                continue
+            item.update(box=list(single.getbbox()), label="Áo trong" if layer=="inner_top" else "Áo ngoài")
+        else:
+            single = _boxes_to_sam_mask(source, [item["box"]])
+        accepted.append(item)
         item["mask"] = encode_image(single)
         combined = np.maximum(combined, np.asarray(single))
-    return {"items":items,"mask":Image.fromarray(combined, mode="L")}
+    return {"items":accepted,"mask":Image.fromarray(combined, mode="L")}
+
+
+def _lower_type(source, mask):
+    from services.ai.features.character import quality
+    x, y, r, b = mask.getbbox()
+    width = r-x
+    # Parse each wearer independently, counting only pixels in the SAM mask.
+    if quality.available(ROOT):
+        rect = (max(0,x-width//2), max(0,y-2*width), min(source.width,r+width//2), b)
+        crop = source.crop(rect)
+        crop.thumbnail((768,768))
+        region = np.asarray(mask.crop(rect).resize(crop.size, Image.Resampling.NEAREST)) > 127
+        votes = np.zeros(2, dtype=np.int64)
+        for view, roi in ((crop,region), (ImageOps.mirror(crop),np.fliplr(region))):
+            labels, confident = quality.parse(view, ROOT)
+            votes += np.bincount(labels[roi & confident], minlength=7)[5:7]
+        skirt, pants = votes
+        if max(skirt,pants) > .6*region.sum() and max(skirt,pants) > 1.5*min(skirt,pants):
+            return "skirt" if skirt > pants else "trousers"
+
+    # A cropped hem or an occluding object can leave too few parsed pixels.
+    # Compare the local crop with both descriptions, without any position hints.
+    model, preprocess, text = _lower_clip()
+    crop = source.crop((x,max(0,y-width//4),r,b)).resize((224,224))
+    with torch.inference_mode():
+        views = torch.stack([preprocess(crop), preprocess(ImageOps.mirror(crop))])
+        scores = model(views, text)[0].mean(0)
+        return "skirt" if scores[1] > scores[0] else "trousers"
+
+
+@lru_cache(maxsize=1)
+def _lower_clip():
+    import clip
+    model, preprocess = clip.load(str(ROOT/"weights/clip/ViT-B-32.pt"), device="cpu")
+    text = clip.tokenize(["a person wearing trousers", "a person wearing a skirt"])
+    return model, preprocess, text
 
 
 def detect_regions(body: dict) -> dict:
     from PIL import ImageOps
     source = ImageOps.exif_transpose(Image.open(safe_sample(str(body.get("sampleId", ""))))).convert("RGB")
+    result = _detect_candidates(source, body)
+    target = body.get("lowerType")
+    if target in ("trousers","skirt"):
+        kept = []
+        combined = np.zeros((source.height,source.width), dtype=np.uint8)
+        for item in result["detections"]:
+            mask = decode_image(item["mask"]).convert("L")
+            pixels = np.asarray(mask)
+            if not mask.getbbox() or np.count_nonzero(pixels & combined) > .8*np.count_nonzero(pixels):
+                continue
+            if _lower_type(source, mask) == target:
+                kept.append(item)
+                combined = np.maximum(combined,pixels)
+        result.update(detections=kept,count=len(kept),mask=encode_image(Image.fromarray(combined)))
+    return result
+
+
+def _detect_candidates(source, body):
     kind = str(body.get("model", "adetailer"))
     if kind not in ("adetailer", "yolo-world", "grounding-dino", "florence-2"):
         raise ValueError("Model phát hiện không được hỗ trợ")
     classes = [str(item).strip() for item in (body.get("classes") or []) if str(item).strip()][:32]
     confidence = max(0.05, min(0.95, float(body.get("confidence", 0.25))))
     if kind in ("grounding-dino", "florence-2"):
-        detected = transformer_detect_regions(source, kind, classes, confidence)
+        layer = body.get("garmentLayer")
+        scope = body.get("garmentScope")
+        if kind == "grounding-dino" and scope in ("upper_body","lower_body","full_body"):
+            # Keep the same thresholds and prompts for individual and combined scopes.
+            groups = []
+            if scope != "lower_body":
+                groups.append((["shirt","blazer","jacket","sweater"], .36))
+            if scope != "upper_body":
+                groups.append((["trousers","shorts","skirt"], .30))
+            if scope == "full_body":
+                groups.append((["dress"], .4))
+            items = []
+            combined = np.zeros((source.height,source.width), np.uint8)
+            for terms, threshold in groups:
+                batch = transformer_detect_regions(source, kind, terms, threshold, scope=scope)
+                for item in batch["items"]:
+                    pixels = np.asarray(decode_image(item["mask"]).convert("L"))
+                    # A dress proposal often repeats an already segmented suit
+                    # and fills the gaps between the jacket and skirt.
+                    minimum_new = .5 if terms == ["dress"] else .05
+                    if np.count_nonzero(pixels & ~combined) <= minimum_new*np.count_nonzero(pixels):
+                        continue
+                    if "trousers" in terms:
+                        item["label"] = "Quần / váy"
+                    item["index"] = len(items)
+                    items.append(item)
+                    combined = np.maximum(combined,pixels)
+            detected = {"items":items,"mask":Image.fromarray(combined)}
+        elif kind == "grounding-dino" and layer in ("inner_top", "outer_top"):
+            detected = transformer_detect_regions(source, kind, ["blazer", "jacket", "cardigan"], .36, layer)
+        else:
+            detected = transformer_detect_regions(source, kind, classes, confidence)
         mask, items = detected["mask"], detected["items"]
         for item in items:
             single = decode_image(item["mask"]).convert("L")

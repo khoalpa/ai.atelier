@@ -22,7 +22,7 @@ async function init() {
     else deps.showEmptyEditorState();
     await window.ServiceManagerUI?.restoreDraft();
     const persistedJob=localStorage.getItem('activeJobId');
-    if(persistedJob){deps.setActiveJob(persistedJob);await deps.pollJobStatus();}
+    if(persistedJob){deps.setActiveJob(persistedJob, { restoring: true });await deps.pollJobStatus();}
   } catch (error) {
     deps.setMessage(error.message, 'error');
     deps.$('loading').hidden = true;
@@ -52,7 +52,16 @@ function initialize(){
 deps.$('protectTool').addEventListener('click', () => deps.setTool('protect'));
 },
 function initialize(){
-deps.$('aiTool').addEventListener('click', () => deps.setTool('ai'));
+const syncGarmentSide=()=>{
+  deps.$('garmentSide').closest('label').hidden=!deps.$('labelSelect').selectedOptions[0]?.dataset.classes;
+};
+deps.$('labelSelect').addEventListener('change',syncGarmentSide);
+syncGarmentSide();
+deps.$('aiTool').addEventListener('click', () => {
+  const option=deps.$('labelSelect').selectedOptions[0];
+  if(option?.dataset.classes&&(!option.dataset.scope||deps.studioMode==='inpaint'))return deps.segmentWithAi();
+  deps.setTool('ai');
+});
 },
 function initialize(){
 deps.$('personTool').addEventListener('click', () => deps.setTool('person'));

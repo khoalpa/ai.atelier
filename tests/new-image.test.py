@@ -52,7 +52,85 @@ class NewImageTests(unittest.TestCase):
         self.run_image(negativePrompt='')
         self.assertEqual(self.infer.call_args.kwargs['negative_prompt'],[''])
         self.assertGreater(len(result['prompt']),600)
-    def test_clip_text_models_are_permanently_blocked_before_model_load(self):
+    def test_runtime_prompt_overrides(self):
+        from unittest.mock import patch
+        from services.ai.features.generation.geometry import retry_hint, retry_negative
+        from services.ai.prompting.removal_negative import compose
+        config = {'geometryRetry': {'chairOblique': 'View {direction}, {margins}', 'negativeChair': 'test legs'},
+                  'removalNegative': {'targets.hat': 'test hat', 'common': '', 'modes.background': 'test scene'}}
+        with patch('services.ai.prompting.catalog.read_catalog', return_value=config), \
+             patch('services.ai.prompting.removal_negative.read_catalog', return_value=config):
+            self.assertEqual(retry_hint('chair', 'three-quarter view from left on white'), 'View left, white')
+            self.assertIn('test legs', retry_negative('chair'))
+            self.assertEqual(compose('hat', 'background'), 'test hat, test scene')
+
+    def test_geometry_image_checks(self):
+        from services.ai.features.generation.geometry import check, subject
+        from PIL import ImageDraw
+        self.assertIsNone(subject('close-up of a chair'))
+        self.assertEqual(subject('một xe đạp'), 'bicycle')
+        for legs,bottom,expected in [(4,460,[]),(5,460,['extra-legs']),(4,511,['crop'])]:
+            img=Image.new('RGB',(512,512),'white')
+            draw=ImageDraw.Draw(img)
+            draw.rectangle((75,80,400,260),fill='black')
+            for i in range(legs):
+                draw.rectangle((80+i*72,260,95+i*72,bottom),fill='black')
+            self.assertEqual(check(img,'chair','chair with four legs'),expected)
+
+    def test_geometry_bridge_angle_and_wheels(self):
+        from services.ai.features.generation.geometry import check, subject, oblique
+        from PIL import ImageDraw
+        self.assertEqual(subject('kính cận nhìn góc 3/4'),'glasses')
+        self.assertTrue(oblique('góc ba phần tư'))
+        img=Image.new('RGB',(512,512),'white')
+        draw=ImageDraw.Draw(img)
+        draw.ellipse((40,234,210,404),outline='black',width=9)
+        self.assertIn('wheel-pair',check(img,'bicycle','side view'))
+        draw.ellipse((302,234,472,404),outline='black',width=9)
+        self.assertNotIn('wheel-pair',check(img,'bicycle','side view'))
+        self.assertIn('bridge',check(img,'glasses','round glasses'))
+        draw.line((204,302,310,302),fill='black',width=8)
+        self.assertNotIn('bridge',check(img,'glasses','round glasses'))
+        self.assertIn('front-view',check(img,'glasses','three-quarter view'))
+        self.assertNotIn('front-view',check(img,'glasses','front view'))
+
+    def test_geometry_retry_budget_and_selection(self):
+        self.set_model('StableDiffusion3Pipeline')
+        with patch('services.ai.features.generation.geometry.check',side_effect=[['crop'],[],['crop'],['crop'],['crop']]):
+            first,second=self.run_image(modelId='sd35-medium',prompt='blue bicycle',seed=7,count=2)['results']
+        self.assertEqual(first['seed'],7+104729)
+        self.assertEqual(first['geometry']['initialSeed'],7)
+        self.assertFalse(first['geometry']['needsReview'])
+        self.assertTrue(second['geometry']['needsReview'])
+        self.assertEqual(len(second['geometry']['attempts']),3)
+        self.assertEqual(second['seed'],8)
+        self.assertEqual(self.infer.call_count,5)
+        self.assertEqual(max(e.get('totalWorkSteps',0) for e in self.events),5*28)
+        self.assertEqual(max(e.get('completedSteps',0) for e in self.events),5*28)
+        self.assertIn('empty margins',self.infer.call_args.kwargs['prompt'][0])
+        self.run_image(modelId='sd35-medium',prompt='chair',geometryGuard=False)
+        self.run_image(modelId='sd35-medium',prompt='close-up of chair')
+        self.assertEqual(self.infer.call_count,7)
+
+    def test_angle_recovery_preserves_view_and_negative(self):
+        self.set_model('StableDiffusion3Pipeline')
+        with patch('services.ai.features.generation.geometry.check',side_effect=[['front-view'],[]]):
+            result=self.run_image(modelId='sd35-medium',prompt='round eyeglasses, three-quarter view from right',
+                                  seed=12,negativePrompt='watermark')
+        history=result['results'][0]['geometry']['attempts']
+        self.assertIn('from the right',history[1]['prompt'])
+        self.assertIn('watermark',history[1]['negativePrompt'])
+        self.assertIn('straight-on',history[1]['negativePrompt'])
+        self.assertEqual(result['negativePrompt'],'watermark')
+    def test_studio_clip_models_and_limits(self):
+        for model, pipeline, limits in [('sd35-medium','StableDiffusion3Pipeline',[77,77,256]),
+                                        ('realvisxl-v3-inpaint','StableDiffusionXLPipeline',[77,77])]:
+            self.set_model(pipeline)
+            plan = ni.plan({'prompt':'red kettle'},self.model,model)
+            self.assertEqual([e['limit'] for e in plan['encoders']],limits)
+            self.assertFalse(ni.plan({'prompt':'red '*80},self.model,model)['valid'])
+
+    def test_unregistered_clip_models_are_blocked_before_model_load(self):
         self.set_model('StableDiffusion3Pipeline')
         with self.assertRaisesRegex(ValueError,'CLIP.*loại vĩnh viễn'):
             self.run_image(prompt='word '*100)
@@ -109,6 +187,18 @@ class NewImageTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,'cancelled'):self.run_image(count=2)
         self.assertEqual(len(list((self.env['OUTPUTS']/'chroma').glob('*.png'))),1)
         self.assertEqual(sum('_result' in event for event in self.events),1)
+    def test_resume_reuses_only_verified_variants(self):
+        first = self.run_image(count=3, jobId='restart')['results']
+        (self.env['OUTPUTS']/'chroma'/first[1]['source']).write_bytes(b'changed')
+        from services.ai.runtime import metadata
+        metadata.write(self.env['JOBS_DIR']/'restart.json', dict(results=first, baseSeed=first[0]['seed']))
+        self.events.clear()
+        resumed = self.run_image(count=3, jobId='restart', resume=True)['results']
+        self.assertEqual([x['seed'] for x in first], [x['seed'] for x in resumed])
+        self.assertEqual(first[::2], resumed[::2])
+        self.assertNotEqual(first[1]['source'], resumed[1]['source'])
+        self.assertEqual(sum('_result' in e for e in self.events), 1)
+
     def test_unique_default_seeds_and_timing(self):
         with patch.object(ni.secrets,'randbelow',side_effect=[7,8]):
             self.assertEqual(self.plan()['settings']['seed'],7);self.assertEqual(self.plan()['settings']['seed'],8)

@@ -17,3 +17,6 @@ dist/
 /runtime/
 *.log
 *.lnk
+
+# Third-party reference material; not for redistribution.
+/guide/

@@ -25,8 +25,24 @@ function createRunner(root,{store,manualStore,renderer,ai,canRun=()=>true,pollMs
   async function executeAI(item,checkpoint,kind){
     const jobId=item.jobId||item.checkpoint?.jobId||item.payload?.jobId||kind+'-'+item.id;
     const definition=contracts.tasks[kind];if(!definition)throw Error('Loại tác vụ không được hỗ trợ.');
-    async function recover(){
-      while(!stopped){let state;try{state=await ai('/job-status',{jobId});}catch(e){if(e.code!=='AI_CONNECTION')throw e;await delay(pollMs);continue;}
+    async function recover(submitted=!!item.checkpoint?.submitted){
+      let misses=0, transient=0;
+      while(!stopped){
+        let state;
+        try{
+          state=await ai('/job-status',{jobId});
+          transient=0;
+        }catch(error){
+          if(error.code==='AI_CONNECTION'){await delay(pollMs);continue;}
+          if(!['ECONNRESET','ETIMEDOUT','ECONNREFUSED','EPIPE','UND_ERR_SOCKET'].includes(error.cause?.code||error.code)||++transient>5)throw error;
+          await delay(pollMs*transient);
+          continue;
+        }
+        // A restarted service can expose the status endpoint before loading the checkpoint.
+        if(state.status==='unknown'&&submitted&&++misses<5){
+          await delay(pollMs*misses);
+          continue;
+        }
         if(state.status==='completed')return state.response||{ok:true,...state,results:state.results};
         if(['running','cancelling'].includes(state.status)){await delay(pollMs);continue;}
         if(state.status==='unknown')throw Error('Chưa xác nhận được lượt AI trước. Lô đã dừng để tránh tạo ảnh trùng.');
@@ -35,7 +51,7 @@ function createRunner(root,{store,manualStore,renderer,ai,canRun=()=>true,pollMs
       }
       throw Error('Dịch vụ đang đóng.');
     }
-    async function submit(route,body){try{return await ai(route,body);}catch(e){if(e.code!=='AI_CONNECTION')throw e;await delay(pollMs);return recover();}}
+    async function submit(route,body){try{return await ai(route,body);}catch(e){if(e.code!=='AI_CONNECTION')throw e;await delay(pollMs);return recover(true);}}
     if(item.checkpoint?.submitted||item.jobId){
       return recover();
     }
@@ -51,12 +67,22 @@ function createRunner(root,{store,manualStore,renderer,ai,canRun=()=>true,pollMs
         if(stopped) return;
         if(['completed','cancelled'].includes(item.status))continue;
         q=await store.get(id);if(q.stopRequested)break;
-        await store.action({action:'item',id,owner,itemId:item.id,status:'running'});
+        const started=await store.action({action:'item',id,owner,itemId:item.id,status:'running'});
+        if(started.status==='cancelled')return;
         try {
           const checkpoint=async value=>{await store.action({action:'item',id,owner,itemId:item.id,status:'running',checkpoint:value,jobId:value.jobId});};
           const result=contracts.tasks[q.kind]?await executeAI(item,checkpoint,q.kind):await renderItem(item,q.kind);
           if(stopped)return;
-          await store.action({action:'item',id,owner,itemId:item.id,status:'completed',result});
+          // Retry the local commit only. Never repeat inference on a Windows sharing violation.
+          for(let attempt=0;;attempt++){
+            try{
+              await store.action({action:'item',id,owner,itemId:item.id,status:'completed',result});
+              break;
+            }catch(error){
+              if(!['EPERM','EACCES','EBUSY'].includes(error.code)||attempt>=4)throw error;
+              await delay(40*(2**attempt));
+            }
+          }
         }catch(error){
           if(stopped)return;
           await store.action({action:'item',id,owner,itemId:item.id,status:'failed',error:error.message});break;
@@ -68,7 +94,7 @@ function createRunner(root,{store,manualStore,renderer,ai,canRun=()=>true,pollMs
   async function tick(){if(busy||stopped)return;busy=true;try{
     if(!release)release=await acquire(path.join(root,'workspace/work-queue/runner.lock'));
     if(!release||!await canRun())return;
-    const rows=await store.list();const next=rows.filter(q=>q.execution==='server'&&q.requested&&!q.stopRequested&&!['completed','cancelled'].includes(q.status)).sort((a,b)=>a.createdAt.localeCompare(b.createdAt))[0];
+    const rows=await (store.schedulingRows?store.schedulingRows():store.list());const next=rows.filter(q=>q.execution==='server'&&q.requested&&!q.stopRequested&&!['completed','cancelled'].includes(q.status)).sort((a,b)=>a.createdAt.localeCompare(b.createdAt))[0];
     if(next){lastError='';await run(next.id);}
   }catch(e){lastError=e.message;}finally{busy=false;}}
   function start(){if(timer)return;stopped=false;timer=setInterval(tick,pollMs);timer.unref();tick();}

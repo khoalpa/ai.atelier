@@ -80,7 +80,11 @@ async function handleRequest(req, res) {
     }catch(error){return deps.send(res,400,JSON.stringify({ok:false,error:error.message}));}
   }
   if(req.method==='GET'&&pathname==='/api/prompts.js'){
-    try{return deps.send(res,200,'window.ATELIER_PROMPTS='+JSON.stringify(deps.readCatalog()).replace(/</g,'\\u003c')+';','application/javascript; charset=utf-8');}
+    try{
+      const defaults=require('../../../packages/prompting/runtime-defaults.json');
+      const script='window.ATELIER_PROMPTS='+JSON.stringify(deps.readCatalog())+';window.ATELIER_RUNTIME_PROMPTS='+JSON.stringify(defaults)+';';
+      return deps.send(res,200,script.replace(/</g,'\\u003c'),'application/javascript; charset=utf-8');
+    }
     catch(error){return deps.send(res,500,'throw new Error("Không thể tải cấu hình prompt");','application/javascript; charset=utf-8');}
   }
   if(pathname==='/api/prompts'&&['GET','POST'].includes(req.method)){
@@ -106,10 +110,26 @@ async function handleRequest(req, res) {
     try {
       if(req.method==='POST'){
         if((req.headers.origin&&req.headers.origin!==`http://${req.headers.host}`)||req.headers['sec-fetch-site']==='cross-site')return deps.send(res,403,JSON.stringify({ok:false,error:'Yêu cầu phải đến từ ứng dụng này.'}));
-        const modes=deps.saveMode(file,await deps.parseJson(req,128*1024));
+        const body=await deps.parseJson(req,128*1024);
+        if(Object.hasOwn(body,'description')){
+          const {objectId,description}=body;
+          if(typeof objectId!=='string')throw new Error('Thiếu loại vật thể.');
+          const saved=deps.updateCatalog(v=>{v.removalDescriptions={...v.removalDescriptions,[objectId]:description};},file);
+          return deps.send(res,200,JSON.stringify({ok:true,description:saved.removalDescriptions[objectId]}));
+        }
+        if(Object.hasOwn(body,'negativePrompt')){
+          const saved=deps.updateCatalog(v=>{v.inpaintNegativePrompt=body.negativePrompt;},file);
+          return deps.send(res,200,JSON.stringify({ok:true,negativePrompt:saved.inpaintNegativePrompt}));
+        }
+        if(Object.hasOwn(body,'preservationPrompt')){
+          const saved=deps.updateCatalog(v=>{v.inpaintPreservationPrompt=body.preservationPrompt;},file);
+          return deps.send(res,200,JSON.stringify({ok:true,preservationPrompt:saved.inpaintPreservationPrompt}));
+        }
+        const modes=deps.saveMode(file,body);
         return deps.send(res,200,JSON.stringify({ok:true,modes}));
       }
-      return deps.send(res,200,JSON.stringify({ok:true,modes:deps.listModes(file)}));
+      const catalog=deps.readCatalog(file);
+      return deps.send(res,200,JSON.stringify({ok:true,modes:deps.listModes(file),preservationPrompt:catalog.inpaintPreservationPrompt,negativePrompt:catalog.inpaintNegativePrompt,descriptions:catalog.removalDescriptions??{}}));
     }catch(error){return deps.send(res,400,JSON.stringify({ok:false,error:error.message}));}
   }
   if (req.method === 'POST' && pathname === '/api/preset-prompt') {
@@ -245,6 +265,7 @@ async function handleRequest(req, res) {
   if (req.method === 'POST' && pathname === '/api/inpaint') return deps.proxyToAi(req,res,'/inpaint',30*1024*1024);
   if (req.method === 'POST' && pathname === '/api/anatomy-preview') return deps.proxyToAi(req,res,'/anatomy-preview',30*1024*1024);
   if (req.method === 'POST' && pathname === '/api/anatomy-inpaint') return deps.proxyToAi(req,res,'/anatomy-inpaint',30*1024*1024);
+  if (req.method === 'POST' && pathname === '/api/clothing-preview') return deps.proxyToAi(req,res,'/clothing-preview',2*1024*1024);
   if (req.method === 'POST' && pathname === '/api/inpaint-prompts') return deps.proxyToAi(req,res,'/inpaint-prompts',30*1024*1024);
   if (req.method === 'POST' && pathname === '/api/qwen-depth-generate') return deps.proxyToAi(req,res,'/qwen-depth-generate',30*1024*1024);
   if (req.method === 'POST' && pathname === '/api/lora-configure') return deps.proxyToAi(req,res,'/lora-configure');

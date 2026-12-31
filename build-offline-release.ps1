@@ -1,6 +1,7 @@
 param(
   [string]$Destination = (Join-Path $PSScriptRoot 'workspace\releases'),
   [string]$InpaintModelPath = (Join-Path $PSScriptRoot 'models\controlnet\qwen-image-inpainting'),
+  [switch]$ExcludeReferences,
   [switch]$IncludeModels,
   [switch]$IncludeSampleTests
 )
@@ -56,14 +57,14 @@ if (Test-Path -LiteralPath $idmSource) {
 $profileTarget = Join-Path $releaseRoot 'workspace\review'
 New-Item -ItemType Directory -Path $profileTarget -Force | Out-Null
 $profileSource = Join-Path $PSScriptRoot 'workspace\review\reference-profiles.json'
-if (Test-Path -LiteralPath $profileSource) {
+if (-not $ExcludeReferences -and (Test-Path -LiteralPath $profileSource)) {
   Copy-Item -LiteralPath $profileSource -Destination $profileTarget -Force
 } else {
   '{"schemaVersion":1,"profiles":{}}' | Set-Content -LiteralPath (Join-Path $profileTarget 'reference-profiles.json') -Encoding utf8
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'workspace\prompts.json') -Destination (Join-Path $releaseRoot 'workspace\prompts.json') -Force
 $referenceSource = Join-Path $PSScriptRoot 'workspace\references'
-if (Test-Path -LiteralPath $referenceSource) {
+if (-not $ExcludeReferences -and (Test-Path -LiteralPath $referenceSource)) {
   Copy-Item -LiteralPath $referenceSource -Destination (Join-Path $releaseRoot 'workspace') -Recurse -Force
 }
 $loraTarget = Join-Path $releaseRoot 'models\lora'
@@ -112,6 +113,9 @@ if ($IncludeModels) {
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'weights') -Destination $releaseRoot -Recurse -Force
 }
 
+foreach ($component in @('app/public/removal-review.js','app/public/removal-tools.js','services/ai/features/object_removal/workflow.py','scripts/benchmark-removal-cpu.py')) {
+  if (-not (Test-Path -LiteralPath (Join-Path $releaseRoot $component) -PathType Leaf)) { throw "Thiếu thành phần Xóa vật thể: $component" }
+}
 $fileChecksums = Get-ChildItem -LiteralPath $releaseRoot -File -Recurse | ForEach-Object {
   [pscustomobject]@{ path=$_.FullName.Substring($releaseRoot.Length + 1).Replace('\','/'); sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(); size=$_.Length }
 }

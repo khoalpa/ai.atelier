@@ -206,4 +206,41 @@
 .ai-region-panel #regionChoices input { width: auto; flex: none; }
 .ai-region-panel [hidden] { display: none !important; }
 
-.ai-region-panel #regionChoices canvas { width: 64px; height: 64px; flex: none; border-radius: 6px; background: #121820; }
+.ai-region-panel #regionChoices canvas { width: 64px; height: 64px; max-width: none; max-height: none; flex: none; border-radius: 6px; background: #121820; }
+
+/* Reserve the actual action width, including the four layout controls. */
+@media (min-width:921px) {
+  header.app-header { grid-template-columns:minmax(138px,1fr) auto minmax(max-content,1fr); column-gap:12px; }
+}
+@media (min-width:921px) and (max-width:1180px) {
+  header.app-header .primary-nav .nav-item { padding-inline:7px; gap:4px; }
+  header.app-header .primary-nav svg, header.app-header .status { display:none; }
+  header.app-header .header-actions { gap:4px; }
+}
+
+/* Fit dropdowns to the settings column even on wide desktop screens. */
+#studioSettingsPanel .prompt-builder-toolbar,
+#studioSettingsPanel .prompt-reference {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+#studioSettingsPanel :is(.prompt-builder-toolbar, .prompt-reference) > * {
+  min-width: 0;
+  max-width: 100%;
+}
+#studioSettingsPanel .compact-grid > label:has(#chromaSize) {
+  grid-column: 1 / -1;
+}
+body:has(.ui-theme-trigger) header.app-header {
+  padding-right: 56px;
+}
+body:has(header.app-header) .ui-theme-trigger {
+  top: 12px;
+  right: 10px;
+  bottom: auto;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}

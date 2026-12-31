@@ -10,7 +10,7 @@
           <label>Mục tiêu<select id="anatomyIntent"><option value="repair">Sửa lỗi giải phẫu</option><option value="restore">Khôi phục phần bị thiếu</option><option value="reshape">Điều chỉnh hình dáng nhẹ</option><option value="pose">Điều chỉnh tư thế bộ phận</option><option value="custom">Mô tả tùy chỉnh</option></select></label>
           <label>Mức kiểm tra<select id="anatomyMode"><option value="safe">An toàn</option><option value="balanced">Cân bằng</option><option value="strict" selected>Nghiêm ngặt</option></select></label>
           <label>Mô tả bổ sung<textarea id="anatomyPrompt" rows="2" maxlength="600"></textarea></label>
-          <label>Số phương án<select id="anatomyCount"><option value="1">1 phương án</option><option value="2" selected>2 phương án</option><option value="3">3 phương án</option><option value="4">4 phương án</option></select></label>
+          <label>Số phương án<select id="anatomyCount"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>
           <div class="button-row"><button id="anatomyPreview" type="button">1. Kiểm tra vùng sửa</button><button id="anatomyRun" class="primary" type="button" disabled>2. Tạo phương án</button></div>
           <img id="anatomyOverlay" alt="Vùng giải phẫu màu cam và vùng bảo vệ màu xanh" hidden>
           <p id="anatomyStatus" role="status" aria-live="polite"></p>
@@ -68,7 +68,7 @@
           <label hidden>Kiểm tra giải phẫu<select id="characterAnatomyQuality"><option value="balanced">Cân bằng · tối đa 1 lượt sửa</option><option value="enhanced" selected>Ưu tiên giải phẫu · tối đa 2 lượt</option><option value="strict">Nghiêm ngặt · tối đa 3 lượt</option></select></label>
           <label>Seed<input id="characterSeed" type="number" min="0" max="2147483643" value="42"></label>
         </details>
-        <label>Số phương án<select id="characterCount"><option value="1">1 phương án</option><option value="2" selected>2 phương án</option><option value="3">3 phương án</option><option value="4">4 phương án</option></select></label>
+        <label>Số phương án<select id="characterCount"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>
         <section class="character-step-card character-review" aria-labelledby="characterReviewHeading"><div class="character-step-heading"><span>4</span><div><strong id="characterReviewHeading">Kiểm tra &amp; tạo</strong><small>Vùng cam sẽ được tạo lại; vùng xanh được bảo vệ.</small></div></div>
         <button id="characterPreview" type="button" class="primary">Xem trước vùng tác động</button>
         <img id="characterPlanImage" alt="Vùng màu cam sẽ được thay đổi cùng khung xương đích" hidden><p id="characterPlanStatus" role="status"></p>

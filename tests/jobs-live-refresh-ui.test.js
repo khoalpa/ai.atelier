@@ -80,3 +80,30 @@ test('stop waits for the server to finish the current image',async()=>{
   assert.equal(final.status,'paused');
   assert.equal(queue.active(),'');
 });
+
+test('history supports Vietnamese search, errors, refresh and reset',async()=>{
+ const original={fetch:global.fetch,window:global.window,document:global.document};
+ const control=dataset=>({dataset,classList:{toggle(){}},setAttribute(){},addEventListener(type,fn){this[type]=fn;},focus(){},setSelectionRange(){}});
+ const search=control(),reset=control(),count={},failed=control({jobFilter:'failed'});
+ const cards=['attention','completed'].map(jobGroup=>control({jobGroup}));
+ const root={dataset:{},querySelector:key=>({'[data-history-search]':search,'[data-history-reset]':reset,'[data-history-count]':count})[key],
+  querySelectorAll:key=>({'[data-job-filter]':[failed],'[data-job-group]':cards})[key]||[]};
+ try{
+  global.window={};global.document={};
+  global.fetch=async()=>({ok:true,json:async()=>({ok:true,jobs:[{jobId:'a',status:'failed',error:'Đường dẫn <ảnh>'},{jobId:'b',status:'completed'}]})});
+  const view=require('../apps/web/core/jobs')({$:()=>root});
+  view.initialize?.();
+  const jobs=view.bindings;
+  jobs.escapeHtml=value=>String(value).replaceAll('<','&lt;');
+  jobs.STAGE_LABELS={};
+  await jobs.loadJobsOverview();
+  assert.match(root.innerHTML,/&lt;ảnh/);
+  search.value='duong';search.input();
+  assert.deepEqual(cards.map(c=>c.hidden),[false,true]);
+  failed.click();await jobs.loadJobsOverview(true);
+  assert.equal(search.value,'duong');
+  search.value='';search.input();
+  assert.equal(cards[1].hidden,true);
+  reset.click();assert.equal(cards[1].hidden,false);
+ }finally{Object.assign(global,original);}
+});

@@ -70,21 +70,29 @@ async function requestPromptSuggestion({task,targetId,buttonId,statusId,includeI
 function runPromptAssist(options){return requestPromptSuggestion(options);}
 
 function applyPreset(name) {
-  const p = PRESETS[name];
+  const option=deps.$('accessoryPreset')?.selectedOptions?.[0];
+  const base=option?.value===name?option.dataset.preset:name;
+  const p = PRESETS[name]||PRESETS[base];
   if(p){
-    deps.$('inpaintPrompt').value=readEditablePresetPrompt(name); deps.$('maskExpand').value=p.expand; deps.$('maskBlur').value=p.blur;
+    deps.$('inpaintPrompt').value=readEditablePresetPrompt(PRESETS[name]?name:base); deps.$('maskExpand').value=p.expand; deps.$('maskBlur').value=p.blur;
     deps.$('inpaintSteps').value=p.steps; deps.$('inpaintStrength').value=p.strength;
     deps.$('inpaintGuidance').value=p.guidance; deps.$('cropPadding').value=p.crop;
     if(p.resolution)deps.$('inpaintResolution').value=p.resolution;
-  } else if(name==='custom') {
+  } else if(name==='custom'||base==='custom') {
     deps.$('inpaintPrompt').value='';
   }
 
-  const garment=['outfit','sleepwear','underwear','shirt','pants'].includes(name);
-  deps.$('inpaintFillMode').disabled=!garment;
-  if(!garment)deps.$('inpaintFillMode').value='background';
-  else if(deps.$('inpaintFillMode').value==='background')deps.$('inpaintFillMode').value='reconstruct_body';
-  deps.$('inpaintFillModeHint').textContent=garment?'Phục hồi tay, vai hoặc chân; giữ vùng nhạy cảm được che bằng trang phục kín.':'Vật thể nhỏ sẽ được thay bằng nền hoặc chi tiết xung quanh.';
+  deps.$('inpaintPrompt')?.restoreDescription?.(name);
+  const garment=['outfit','sleepwear','underwear','shirt','pants'].includes(base);
+  const fill=deps.$('inpaintFillMode');
+  fill.disabled=!garment||Boolean(fill.dataset.runningMode);
+  if(fill.dataset.runningMode){
+    fill.dataset.nextMode=garment?(fill.dataset.preferredMode||'background'):'background';
+    fill.dataset.nextDisabled=String(!garment);
+    fill.value=fill.dataset.runningMode;
+  }
+  else if(!garment)fill.value='background';
+  else if(fill.dataset.preferredMode)fill.value=fill.dataset.preferredMode;
   if(typeof deps.showStudioResultInstructions==='function')deps.showStudioResultInstructions();
   if(typeof applyInpaintModelSettings==='function')applyInpaintModelSettings(true);
 }
@@ -96,67 +104,129 @@ function readEditablePresetPrompt(name){
   return typeof saved==='string'&&(saved.trim()||PRESETS[name]?.prompt==='')?saved:PRESETS[name]?.prompt||'';
 }
 
+function bindPromptDefaults(panel,select,text,group,persist){
+  const replace=panel.querySelector('[data-replace]');
+  const factory=panel.querySelector('[data-factory]');
+  const badge=panel.querySelector('[data-customized]');
+  const catalog=window.ATELIER_PROMPTS;
+  function refresh(){
+    const id=select.value,custom=catalog.userDefaults?.[group]?.[id];
+    const original=catalog.defaults[group][id];
+    const baseline=custom??(group==='presets'?original:original?.prompt);
+    badge.hidden=custom==null;
+    factory.disabled=text.disabled||custom==null;
+    replace.disabled=text.disabled||!text.value.trim()||text.value.trim()===baseline?.trim();
+  }
+  replace.addEventListener('click',()=>{
+    if(window.confirm(replace.textContent+' cho “'+select.selectedOptions[0].text+'”? Nội dung hiện tại sẽ được dùng cho các lần khôi phục sau. Ứng dụng sẽ sao lưu bản cũ trước khi thay thế.'))return persist('replace');
+  });
+  factory.addEventListener('click',()=>{
+    panel.querySelector('details').open=false;
+    if(window.confirm('Khôi phục mặc định nhà phát triển cho “'+select.selectedOptions[0].text+'”? Bản gốc tùy chỉnh và nội dung hiện tại của mục này sẽ được thay thế.'))return persist('factory');
+  });
+  text.addEventListener('input',refresh);
+  return refresh;
+}
+
+function syncPromptDefault(group,id,value){
+  const catalog=window.ATELIER_PROMPTS;
+  catalog.userDefaults??={};
+  const overrides=catalog.userDefaults[group]??={};
+  if(value==null)delete overrides[id];
+  else overrides[id]=value;
+}
+
 function renderPresetPromptEditor(root){
   const panel=document.createElement('section');
   panel.className='prompt-editor';
-  panel.innerHTML=`<div><p class="eyebrow">ĐỐI TƯỢNG CẦN XÓA</p><h2>Mô tả yêu cầu xóa</h2></div><p>Xác định đối tượng và phạm vi cần xóa cho từng Preset trong Studio.</p><label>Preset<select id="presetPromptName">${Object.entries(EDITABLE_PRESET_LABELS).filter(([value])=>["outfit","sleepwear","underwear","shirt","pants","glasses","hat","jewelry","bag","shoes","mannequin"].includes(value)).map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label><label>Mô tả yêu cầu xóa<textarea id="presetPromptText" rows="6"></textarea></label><div class="prompt-editor-actions"><button id="presetPromptSave" class="primary">Lưu preset</button><button id="presetPromptReset">Khôi phục preset gốc</button></div><small id="presetPromptStatus" role="status"></small>`;
+  panel.innerHTML=`<div><p class="eyebrow">ĐỐI TƯỢNG CẦN XÓA</p><h2>Mô tả yêu cầu xóa</h2></div><p>Xác định đối tượng và phạm vi cần xóa cho từng Preset trong Studio.</p><label>Preset<select id="presetPromptName"></select></label><label>Mô tả yêu cầu xóa<textarea id="presetPromptText" maxlength="16000" rows="6"></textarea></label><div class="prompt-editor-actions"><button id="presetPromptSave" class="primary">Lưu preset</button><button data-replace disabled>Thay thế preset gốc</button><button id="presetPromptReset">Khôi phục preset gốc</button></div><div class="prompt-default-tools"><small data-customized hidden>Đã tùy chỉnh bản gốc</small><details><summary aria-label="Tùy chọn bản gốc">⋮</summary><button data-factory disabled>Khôi phục mặc định nhà phát triển</button></details></div><small id="presetPromptStatus" role="status"></small>`;
   root.appendChild(panel);
   const select=panel.querySelector('#presetPromptName'),text=panel.querySelector('#presetPromptText'),status=panel.querySelector('#presetPromptStatus');
-  const load=()=>{text.value=readEditablePresetPrompt(select.value);status.textContent='';};
+  const objects=deps.$('accessoryPreset');
+  if(objects){
+    select.replaceChildren(...Array.from(objects.children,group=>group.cloneNode(true)));
+    select.value=objects.value;
+    EDITABLE_PRESET_LABELS=Object.fromEntries(Array.from(select.options,o=>[o.value,o.text]));
+  }
+  const load=()=>{text.value=readEditablePresetPrompt(select.value);refresh();status.textContent='';};
   select.addEventListener('change',()=>{
     const previous=select.dataset.loaded;
     if(previous&&text.value!==readEditablePresetPrompt(previous)&&!window.confirm('Nội dung chưa lưu. Chuyển sang preset khác?')){select.value=previous;return;}
     load();select.dataset.loaded=select.value;
   });
-  const persist=async(reset)=>{
+  const persist=async(action)=>{
+    const reset=action==='reset'||action==='factory';
     const name=select.value,value=text.value.trim();
     if(!reset&&!value&&!['sleepwear','underwear','mannequin'].includes(name)){status.textContent='Hãy nhập nội dung prompt.';return;}
     const save=panel.querySelector('#presetPromptSave'),restore=panel.querySelector('#presetPromptReset');
-    save.disabled=restore.disabled=select.disabled=text.disabled=true;
+    save.disabled=restore.disabled=select.disabled=text.disabled=true;refresh();
     status.textContent='Đang lưu prompt…';
     try{
-      const response=await fetch('/api/preset-prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,prompt:value,reset})});
+      const response=await fetch('/api/preset-prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,prompt:value,action})});
       const result=await response.json();
       if(!response.ok||!result.ok)throw new Error(result.error||'Không thể lưu preset.');
       PRESETS[name].prompt=result.prompt;
       window.ATELIER_PROMPTS.presets[name].prompt=result.prompt;
+      syncPromptDefault('presets',name,result.userDefault);
       text.value=result.prompt;
-      status.textContent=reset?'Đã khôi phục prompt gốc.':'Đã lưu prompt. Chọn lại preset trong Studio để áp dụng.';
+      if(objects?.value===name){
+        deps.$('inpaintPrompt').value=result.prompt;
+        deps.refreshStudioReadiness();
+      }
+      status.textContent=action==='replace'?'Đã thay thế preset gốc.':reset?'Đã khôi phục prompt gốc.':'Đã lưu prompt.';
     }catch(error){status.textContent=error.message;}
-    finally{save.disabled=restore.disabled=select.disabled=text.disabled=false;}
+    finally{save.disabled=restore.disabled=select.disabled=text.disabled=false;refresh();}
   };
-  panel.querySelector('#presetPromptSave').addEventListener('click',()=>persist(false));
-  panel.querySelector('#presetPromptReset').addEventListener('click',()=>persist(true));
+  const refresh=bindPromptDefaults(panel,select,text,'presets',persist);
+  panel.querySelector('#presetPromptSave').addEventListener('click',()=>persist('save'));
+  panel.querySelector('#presetPromptReset').addEventListener('click',()=>persist('reset'));
   load();select.dataset.loaded=select.value;
 }
 
 async function renderProcessingModeEditor(root){
   const panel=document.createElement('section');panel.className='prompt-editor';
-  panel.innerHTML=`<div><p class="eyebrow">KẾT QUẢ SAU KHI XÓA</p><h2>Hướng dẫn phần thay thế</h2></div><p>Xác định phần thay thế sau khi xóa. Nội dung được dùng chung với Studio.</p><label>Kết quả sau khi xóa<select data-mode-select disabled></select></label>
-  <label>Hướng dẫn cho kết quả đã chọn<textarea data-mode-text rows="6" maxlength="16000" disabled></textarea></label><div class="prompt-editor-actions"><button data-mode-save class="primary" disabled>Lưu hướng dẫn</button><button data-mode-reset disabled>Khôi phục nội dung gốc</button></div><small data-mode-status role="status">Đang tải kết quả sau khi xóa…</small>`;
+  panel.innerHTML=`<div><p class="eyebrow">KẾT QUẢ SAU KHI XÓA</p><h2>Hướng dẫn phần thay thế</h2></div><p>Xác định phần thay thế sau khi xóa. Nội dung được dùng chung với Studio.</p><label>Cách lấp vùng xóa<select data-mode-select disabled></select></label>
+  <label>Hướng dẫn cho kết quả đã chọn<textarea data-mode-text rows="6" maxlength="16000" disabled></textarea></label><div class="prompt-editor-actions"><button data-mode-save class="primary" disabled>Lưu hướng dẫn</button><button data-replace disabled>Thay thế nội dung gốc</button><button data-mode-reset disabled>Khôi phục nội dung gốc</button></div><div class="prompt-default-tools"><small data-customized hidden>Đã tùy chỉnh bản gốc</small><details><summary aria-label="Tùy chọn bản gốc">⋮</summary><button data-factory disabled>Khôi phục mặc định nhà phát triển</button></details></div><small data-mode-status role="status">Đang tải kết quả sau khi xóa…</small>`;
   root.appendChild(panel);
   const select=panel.querySelector('[data-mode-select]'),text=panel.querySelector('[data-mode-text]'),save=panel.querySelector('[data-mode-save]'),reset=panel.querySelector('[data-mode-reset]'),status=panel.querySelector('[data-mode-status]');
+  const studio=deps.$('inpaintFillMode');
   let modes=[],loaded='';
-  const busy=(value)=>{select.disabled=text.disabled=save.disabled=reset.disabled=value;};
-  const load=()=>{loaded=select.value;text.value=modes.find(mode=>mode.id===loaded)?.prompt||'';};
+  const busy=(value)=>{select.disabled=text.disabled=save.disabled=reset.disabled=value;refresh();};
+  const load=()=>{loaded=select.value;text.value=modes.find(mode=>mode.id===loaded)?.prompt||'';refresh();};
   select.addEventListener('change',()=>{
     if(text.value!==modes.find(mode=>mode.id===loaded)?.prompt&&!window.confirm('Nội dung chưa lưu. Chọn kết quả sau khi xóa khác?')){select.value=loaded;return;}
     load();status.textContent='';
+    if((studio.disabled || studio.dataset.dedicated) && studio.value!==loaded){
+      status.textContent='Studio đang khóa cách lấp vùng xóa theo loại vật thể. Bạn vẫn có thể sửa hướng dẫn tại đây.';
+    }else if(studio.value!==loaded){
+      studio.value=loaded;
+      studio.dispatchEvent(new Event('change',{bubbles:true}));
+    }
   });
-  const persist=async(restore)=>{
+  const persist=async(action)=>{
+    const restore=action==='reset'||action==='factory';
     if(!restore&&!text.value.trim()){status.textContent='Hãy nhập nội dung hướng dẫn.';return;}
     busy(true);status.textContent='Đang lưu hướng dẫn kết quả sau khi xóa…';
     try{
-      const response=await fetch('/api/processing-modes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:select.value,prompt:text.value,reset:restore})});
+      const response=await fetch('/api/processing-modes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:select.value,prompt:text.value,action})});
       const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Không thể lưu hướng dẫn kết quả sau khi xóa.');
-      modes=result.modes;deps.studioResultModes=result.modes;deps.studioResultDrafts.delete(select.value);deps.showStudioResultInstructions();load();status.textContent=restore?'Đã khôi phục nội dung gốc.':'Đã lưu. Nội dung được áp dụng từ lần tạo ảnh tiếp theo.';
+      modes=result.modes;
+      for(const mode of modes){
+        syncPromptDefault('processingModes',mode.id,mode.userDefault);
+        window.ATELIER_PROMPTS.processingModes[mode.id].prompt=mode.prompt;
+      }
+      deps.studioResultModes=result.modes;deps.studioResultDrafts.delete(select.value);deps.showStudioResultInstructions();load();status.textContent=action==='replace'?'Đã thay thế nội dung gốc.':restore?'Đã khôi phục nội dung gốc.':'Đã lưu. Nội dung được áp dụng từ lần tạo ảnh tiếp theo.';
     }catch(error){status.textContent=error.message;}finally{busy(false);}
   };
-  save.addEventListener('click',()=>persist(false));reset.addEventListener('click',()=>persist(true));
+  const refresh=bindPromptDefaults(panel,select,text,'processingModes',persist);
+  save.addEventListener('click',()=>persist('save'));reset.addEventListener('click',()=>persist('reset'));
   try{
     const response=await fetch('/api/processing-modes');const result=await response.json();
     if(!response.ok||!result.ok)throw new Error(result.error||'Không thể tải kết quả sau khi xóa.');
-    modes=result.modes;select.innerHTML=modes.map(mode=>`<option value="${deps.escapeHtml(mode.id)}">${deps.escapeHtml(mode.label)}</option>`).join('');
+    modes=result.modes;
+    for(const mode of modes)syncPromptDefault('processingModes',mode.id,mode.userDefault);
+    select.innerHTML=modes.map(mode=>`<option value="${deps.escapeHtml(mode.id)}">${deps.escapeHtml(mode.label)}</option>`).join('');
+    if(modes.some(mode=>mode.id===studio.value))select.value=studio.value;
     load();busy(false);status.textContent='';
   }catch(error){status.textContent=error.message;}
 }
@@ -165,11 +235,31 @@ function readPromptLibrary(){return structuredClone(window.ATELIER_PROMPTS.libra
 
 async function writePromptLibrary(items){await window.AtelierPromptCatalog.saveLibrary(items);}
 
-function applyManagedPromptDefaults(){const items=readPromptLibrary(),mapping={'new-image':'chromaPrompt','new-image-negative':'chromaNegativePrompt','inpaint':'inpaintPrompt','inpaint-negative':'inpaintNegativePrompt'};for(const [slot,id] of Object.entries(mapping)){const item=items.find((entry)=>entry.slot===slot&&entry.isDefault);if(item&&deps.$(id))deps.$(id).value=item.text;}deps.refreshStudioReadiness();}
+function applyManagedPromptDefaults(){
+  const items=readPromptLibrary();
+  const mapping={'new-image':'chromaPrompt','new-image-negative':'chromaNegativePrompt','inpaint':'inpaintPrompt','inpaint-negative':'inpaintNegativePrompt'};
+  for(const [slot,id] of Object.entries(mapping)){
+    const field=deps.$(id);
+    if(!field)continue;
+    const item=items.find(entry=>entry.slot===slot&&entry.isDefault);
+    if(slot==='inpaint'&&(field.dataset?.saved!==undefined||field.dataset?.dirty))continue;
+    if(slot==='inpaint-negative'&&field.dataset?.saved!==undefined)continue;
+    if(slot==='inpaint'){
+      const name=deps.$('accessoryPreset')?.value;
+      if(name&&PRESETS[name]){
+        // Keep manual edits when another library slot is updated.
+        if(!field.value||field.value===item?.text)field.value=readEditablePresetPrompt(name);
+        continue;
+      }
+    }
+    if(item)field.value=item.text;
+  }
+  deps.refreshStudioReadiness();
+}
 
 function renderPromptManager(){
   const root=deps.$('promptManager');if(!root)return;const items=readPromptLibrary(),defaults=items.filter((item)=>item.isDefault).length,positive=items.filter((item)=>!item.slot.endsWith('-negative')).length;
-  root.innerHTML=`<section class="prompt-summary"><article><span>TỔNG SỐ</span><strong>${items.length}</strong><small>prompt đã lưu</small></article><article><span>PROMPT</span><strong>${positive}</strong><small>mô tả tạo ảnh và chỉnh sửa</small></article><article><span>NEGATIVE</span><strong>${items.length-positive}</strong><small>nội dung cần tránh</small></article><article><span>MẶC ĐỊNH</span><strong>${defaults}</strong><small>đang áp dụng trong Studio</small></article></section><div class="prompt-manager-layout"><section class="prompt-editor"><div><p class="eyebrow">CHỈNH SỬA</p><h2 id="promptEditorTitle">Thêm prompt</h2></div><input id="promptEditId" type="hidden"><label>Tên prompt<input id="promptName" placeholder="${deps.escapeHtml(window.ATELIER_PROMPTS.uiPlaceholders.promptName)}"></label><label>Phạm vi<select id="promptSlot">${Object.entries(PROMPT_SLOT_LABELS).map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label><label>Nội dung<textarea id="promptText" rows="8" placeholder="${deps.escapeHtml(window.ATELIER_PROMPTS.uiPlaceholders.promptText)}"></textarea></label><div class="prompt-editor-actions"><button id="promptSave" class="primary">Lưu prompt</button><button id="promptCancel">Làm trống</button></div><button id="promptResetDefaults" class="prompt-reset">Khôi phục thư viện ban đầu</button></section><section><div class="prompt-list-heading"><div><p class="eyebrow">THƯ VIỆN</p><h2>Prompt đã lưu</h2></div><select id="promptFilter" aria-label="Lọc prompt"><option value="all">Tất cả</option>${Object.entries(PROMPT_SLOT_LABELS).map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></div><div id="promptList" class="prompt-list"></div></section></div>`;
+  root.innerHTML=`<section class="prompt-summary"><article><span>THƯ VIỆN</span><strong>${items.length}</strong><small>prompt đã lưu trong thư viện</small></article><article><span>PROMPT</span><strong>${positive}</strong><small>mô tả tạo ảnh và chỉnh sửa</small></article><article><span>NEGATIVE</span><strong>${items.length-positive}</strong><small>nội dung cần tránh</small></article><article><span>MẶC ĐỊNH</span><strong>${defaults}</strong><small>đang áp dụng trong Studio</small></article></section><div class="prompt-manager-layout"><section class="prompt-editor"><div><p class="eyebrow">CHỈNH SỬA</p><h2 id="promptEditorTitle">Thêm prompt</h2></div><input id="promptEditId" type="hidden"><label>Tên prompt<input id="promptName" placeholder="${deps.escapeHtml(window.ATELIER_PROMPTS.uiPlaceholders.promptName)}"></label><label>Phạm vi<select id="promptSlot">${Object.entries(PROMPT_SLOT_LABELS).map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label><label>Nội dung<textarea id="promptText" rows="8" placeholder="${deps.escapeHtml(window.ATELIER_PROMPTS.uiPlaceholders.promptText)}"></textarea></label><div class="prompt-editor-actions"><button id="promptSave" class="primary">Lưu prompt</button><button id="promptCancel">Làm trống</button></div><button id="promptResetDefaults" class="prompt-reset">Khôi phục thư viện ban đầu</button></section><section><div class="prompt-list-heading"><div><p class="eyebrow">THƯ VIỆN</p><h2>Prompt đã lưu</h2></div><select id="promptFilter" aria-label="Lọc prompt"><option value="all">Tất cả</option>${Object.entries(PROMPT_SLOT_LABELS).map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></div><div id="promptList" class="prompt-list"></div></section></div>`;
   const taskEditors=document.createElement('div');taskEditors.className='prompt-task-editors';
   window.AtelierPromptCatalog.renderTransfer(root,()=>{
     deps.studioResultModes=Object.entries(window.ATELIER_PROMPTS.processingModes).map(([id,mode])=>({id,...mode}));
@@ -181,6 +271,7 @@ function renderPromptManager(){
   const jsonConfigButton=document.createElement('button');jsonConfigButton.type='button';jsonConfigButton.className='json-editor-open expert-only';jsonConfigButton.dataset.jsonConfigOpen='prompts';jsonConfigButton.textContent='Chỉnh sửa đầy đủ JSON · tất cả nhóm cấu hình';root.prepend(jsonConfigButton);
   renderPresetPromptEditor(taskEditors);
   renderProcessingModeEditor(taskEditors);
+  window.AtelierPromptCatalog.renderFields(taskEditors);
   const renderList=()=>{const filter=deps.$('promptFilter').value,list=items.filter((item)=>filter==='all'||item.slot===filter);deps.$('promptList').innerHTML=list.map((item)=>`<article class="prompt-card ${item.isDefault?'is-default':''}" data-prompt-id="${deps.escapeHtml(item.id)}"><div class="prompt-card-head"><div><span>${deps.escapeHtml(PROMPT_SLOT_LABELS[item.slot]||item.slot)}</span><strong>${deps.escapeHtml(item.name)}</strong></div>${item.isDefault?'<em>Mặc định</em>':''}</div><p>${deps.escapeHtml(item.text)}</p><div class="prompt-card-actions"><button data-prompt-edit>Chỉnh sửa</button><button data-prompt-default ${item.isDefault?'disabled':''}>Đặt mặc định</button><button data-prompt-copy>Nhân bản</button><button data-prompt-delete ${item.builtin?'disabled title="Prompt tích hợp không thể xóa"':''}>Xóa</button></div></article>`).join('')||'<div class="library-empty"><div><strong>Chưa có prompt</strong><p>Thêm prompt đầu tiên cho phạm vi này.</p></div></div>';};
   const clearEditor=()=>{deps.$('promptEditId').value='';deps.$('promptName').value='';deps.$('promptText').value='';deps.$('promptEditorTitle').textContent='Thêm prompt';};renderList();
   deps.$('promptFilter').addEventListener('change',renderList);deps.$('promptCancel').addEventListener('click',clearEditor);
@@ -224,7 +315,7 @@ function initialize(){
 (PRESET_PROMPTS_KEY = 'atelier.accessoryPresetPrompts.v1');
 },
 function initialize(){
-(EDITABLE_PRESET_LABELS = {outfit:'Trang phục',shirt:'Áo / phần trên',pants:'Quần / váy',glasses:'Kính',hat:'Mũ',jewelry:'Trang sức',bag:'Túi',shoes:'Giày dép'});
+(EDITABLE_PRESET_LABELS = Object.fromEntries(Object.keys(window.ATELIER_PROMPTS.presets).map(id=>[id,id])));
 },
 function initialize(){
 (DEFAULT_PROMPT_LIBRARY = window.ATELIER_PROMPTS.defaults.library);

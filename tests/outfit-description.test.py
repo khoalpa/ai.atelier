@@ -16,7 +16,8 @@ body = {'processingMode': 'outfit-description', 'prompt': 'white linen shirt', '
 for architecture in ('sdxl', 'sd35', 'flux'):
     result = resolve(body, architecture)
     assert 'white linen shirt' in result['prompt']
-    assert 'Preserve identity' in result['prompt']
+    assert 'identity' in result['prompt'] and 'pose' in result['prompt']
+    assert 'protected details' in result['prompt'] and 'selected region' in result['prompt']
     assert 'Remove' not in result['prompt']
     assert result['negativePrompt'] == 'logos'
     assert result['generatedNegativePrompt'] == 'logos'

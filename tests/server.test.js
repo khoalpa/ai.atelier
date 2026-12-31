@@ -444,7 +444,7 @@ for (const feature of ['activityClose','Đóng tác vụ','if(done){target.hidde
 for (const feature of ['usesInlineProgress','center.hidden=usesInlineProgress&&!done','data-inline-cancel','generation-live-actions']) {
   assert.ok(chromaGeneratorSource.includes(feature), `Tiến trình đang chạy vẫn có thể chồng lấn hoặc không hủy được: ${feature}`);
 }
-for (const feature of ["totalWorkSteps=cfg['count']*total_steps",'completedSteps=index*total_steps+completed','currentVramMb','variant.completed']) {
+for (const feature of ["totalWorkSteps=(cfg['count']+retries)*total_steps",'completedSteps=(index+retries)*total_steps+completed','currentVramMb','variant.completed']) {
   assert.ok(chromaGeneratorSource.includes(feature), `Thiếu số liệu tiến trình tạo ảnh: ${feature}`);
 }
 console.log('OK: Chỉnh sửa ảnh và Tạo ảnh từ mô tả hiển thị tiến trình chi tiết cùng preview thời gian thực.');
@@ -578,8 +578,8 @@ assert.ok(!removalSource.includes('fallback_result = inpaint('),'Backend không 
 assert.ok(!removalSource.includes('def inpaint_fallback_entry('),'Không được tự chọn model thay thế');
 console.log('OK: model Inpainting có profile riêng và giữ nguyên model đã chọn.');
 
-for(const feature of ['build_inpaint_negative_prompt','forbiddenReplacement','negativePromptApplied','negativePromptStrategy','merged-into-positive','build_inpaint_negative_prompt.shirt','build_inpaint_negative_prompt.replacement_garment','build_inpaint_negative_prompt.any_remaining_collar','residual-structure'])assert.ok(removalSource.includes(feature),`Thiếu negative prompt chống tái sinh trang phục: ${feature}`);
-assert.ok(removalSource.includes('fill_mode != "reconstruct_body"')&&removalSource.includes('base_layer intentionally does not ban generic clothing'),'Negative prompt phải phân biệt lớp nền và tái tạo cơ thể');
+for(const feature of ['build_inpaint_negative_prompt','forbiddenReplacement','negativePromptApplied','negativePromptStrategy','merged-into-positive','removalPreset','residual-structure'])assert.ok(removalSource.includes(feature),`Thiếu negative prompt chống tái sinh trang phục: ${feature}`);
+assert.ok(removalSource.includes('removal_negative import compose'),'Use mode-specific removal negatives');
 assert.ok(removalSource.includes('attempt_negative')&&removalSource.includes('corrective result must avoid all of these outcomes'),'Retry phải có negative prompt cưỡng chế riêng và tương đương cho FLUX');
 console.log('OK: negative prompt phân tầng ngăn sinh lại quần áo, không mâu thuẫn lớp nền và tăng cường ở lượt retry.');
 

@@ -24,7 +24,7 @@ class Request:
     rfile = io.BytesIO(payload)
     def reply(self, status, body): self.status, self.body = status, body
 request = Request()
-with patch.dict(sys.modules, {'prompt_limits': SimpleNamespace(preview_encoder_prompts=lambda *args: [])}):
+with patch.dict(sys.modules, {'services.ai.prompting.limits': SimpleNamespace(preview_encoder_prompts=lambda *args: [])}):
     namespace['do_POST'](request)
 assert request.status == 200 and request.body['ok']
 request.headers = {'Content-Length': str(31*1024*1024)}

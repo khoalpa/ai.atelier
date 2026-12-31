@@ -55,7 +55,7 @@ function callAiJson(endpoint, body) {
     const request=deps.http.request({hostname:'127.0.0.1',port:deps.AI_PORT,path:endpoint,method:'POST',headers:{'Content-Type':'application/json','Content-Length':payload.length}},response=>{
       let data='';response.on('data',chunk=>data+=chunk);response.on('aborted',disconnected);response.on('error',disconnected);
       response.on('end',()=>{try{const parsed=JSON.parse(data||'{}');if((response.statusCode||500)>=400)return reject(new Error(parsed.error||'Dịch vụ AI từ chối yêu cầu'));resolve(parsed);}catch(error){reject(error);}});
-    });request.on('error',disconnected);request.end(payload);
+    });request.on('error',disconnected);if(endpoint==='/job-status')request.setTimeout(5000,()=>request.destroy());request.end(payload);
   });
 }
 
@@ -135,7 +135,7 @@ function streamJobEvents(req, res, jobId) {
       if(closed)return;const encoded=JSON.stringify(state);
       if(encoded!==lastPayload){lastPayload=encoded;res.write(`event: state\ndata: ${encoded}\n\n`);}
       if(['completed','cancelled','failed'].includes(state.status)){res.write('event: end\ndata: {}\n\n');clearInterval(timer);res.end();}
-    }catch{if(!closed)res.write('event: heartbeat\ndata: {}\n\n');}finally{busy=false;}
+    }catch{lastPayload='';if(!closed)res.write('event: heartbeat\ndata: {}\n\n');}finally{busy=false;}
   };
   const timer=setInterval(poll,800);poll();
   req.on('close',()=>{closed=true;clearInterval(timer);});

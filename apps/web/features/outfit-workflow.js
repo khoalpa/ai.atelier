@@ -1,4 +1,4 @@
-// Both tasks use this catalog; category is the existing CatVTON/mask API value.
+// Try-on categories use the existing CatVTON/mask API values.
 function outfitTypes(){return window.ATELIER_PROMPTS.outfitTypes;}
 let descriptionTryonRunning=false;
 let descriptionConfiguredModel='';
@@ -60,9 +60,10 @@ function updateTryonInputMode(){
   globalThis.AtelierApp.$('tryonModelHint').hidden=description;
   globalThis.AtelierApp.$('tryonReferenceBodyHint').hidden=description;
   const guide=globalThis.AtelierApp.$('garmentFile').closest('label').nextElementSibling;if(guide?.classList.contains('studio-guidance'))guide.hidden=description;
-  globalThis.AtelierApp.$('autoMaskToggle').disabled=!type?.category&&!type?.classes;
+  const insert=description&&globalThis.AtelierApp.$('opaqueNavyInsert')?.checked;
+  globalThis.AtelierApp.$('autoMaskToggle').disabled=insert||(!type?.category&&!type?.classes);
   if(globalThis.AtelierApp.$('autoMaskToggle').disabled)globalThis.AtelierApp.$('autoMaskToggle').checked=false;
-  const manualOnly=!type?.category&&!type?.classes;
+  const manualOnly=insert||(!type?.category&&!type?.classes);
   globalThis.AtelierApp.$('batchTryonButton').disabled=manualOnly;
   globalThis.AtelierApp.$('batchTryonButton').title=manualOnly?'Loại này cần tô vùng riêng trên từng ảnh; hãy chạy ảnh hiện tại.':'';
   globalThis.AtelierApp.$('batchTryonButton').textContent=description?'Chạy hàng loạt bằng mô tả':'Chạy hàng loạt và tự chọn';
@@ -75,13 +76,47 @@ function updateTryonInputMode(){
   }
   globalThis.AtelierApp.refreshStudioReadiness();
 }
-function setupOutfitWorkflow(){
-  const previous=globalThis.AtelierApp.$('garmentCategory').value;
-  for(const [id,tryon] of [['accessoryPreset',false],['garmentCategory',true]]){
-    const select=globalThis.AtelierApp.$(id),value=select.value;
-    select.replaceChildren(...outfitTypes().map(item=>{const key=tryon?(item.category||item.id):item.id;return new Option(item.label,key,key===value,key===value);}));
-    select.value=tryon?previous:value;
+function setupRemovalTypes(labels,objects){
+  // Keep legacy removal IDs separate from saved mask labels (shirt = sơ mi).
+  const ids={full_body:'outfit',upper_body:'shirt',lower_body:'pants',shirt:'button_up_shirt'};
+  objects.replaceChildren(...Array.from(labels.children,group=>group.cloneNode(true)));
+  for(const option of objects.options){
+    option.value=ids[option.value]||option.value;
+    option.dataset.preset=option.dataset.preset||option.parentElement.dataset.preset||option.value;
   }
+  const sync=()=>{
+    if(globalThis.AtelierApp.studioMode!=='inpaint'||objects.selectedIndex===labels.selectedIndex)return;
+    const prompt=globalThis.AtelierApp.$('inpaintPrompt');
+    const oldPreset=objects.value;
+    const libraryDefault=window.ATELIER_PROMPTS?.library?.find(item=>item.slot==='inpaint'&&item.isDefault);
+    const customPrompt=prompt.value!==prompt.dataset?.saved && prompt.value && prompt.value!==libraryDefault?.text && prompt.value!==globalThis.AtelierApp.readEditablePresetPrompt(oldPreset)?prompt.value:null;
+    objects.selectedIndex=labels.selectedIndex;
+    objects.dispatchEvent(new Event('change'));
+    if(customPrompt&&prompt.dataset?.saved===undefined)prompt.value=customPrompt;
+  };
+  labels.addEventListener('change',sync);
+  objects.addEventListener('change',()=>{
+    if(labels.selectedIndex===objects.selectedIndex)return;
+    labels.selectedIndex=objects.selectedIndex;
+    labels.dispatchEvent(new Event('change'));
+  });
+  objects.selectedIndex=labels.selectedIndex;
+}
+function setupOutfitWorkflow(){
+  const insert=globalThis.AtelierApp.$('opaqueNavyInsert');
+  const description=globalThis.AtelierApp.$('tryonDescription');
+  let previousText='';
+  insert?.addEventListener('change',()=>{
+    if(insert.checked)previousText=description.value;
+    description.value=insert.checked?(window.ATELIER_PROMPTS.contentSafety?.navyInsert??window.ATELIER_RUNTIME_PROMPTS.contentSafety.navyInsert):previousText;
+
+    updateTryonInputMode();
+  });
+  const previous=globalThis.AtelierApp.$('garmentCategory').value;
+  setupRemovalTypes(globalThis.AtelierApp.$('labelSelect'),globalThis.AtelierApp.$('accessoryPreset'));
+  const select=globalThis.AtelierApp.$('garmentCategory');
+  select.replaceChildren(...outfitTypes().map(item=>{const key=item.category||item.id;return new Option(item.label,key,key===previous,key===previous);}));
+  select.value=previous;
   globalThis.AtelierApp.$('tryonInputMode').addEventListener('change',updateTryonInputMode);
   globalThis.AtelierApp.$('garmentCategory').addEventListener('change',updateTryonInputMode);
   globalThis.AtelierApp.$('tryonDescriptionModel').addEventListener('change',()=>applyDescriptionModelSettings(true));
@@ -110,15 +145,17 @@ async function descriptionMask(target,type,automatic,protectedDetailMask,personI
 async function runDescriptionTryon(batch=false){
   if(descriptionTryonRunning||globalThis.AtelierApp.activeJobId||globalThis.AtelierApp.inpaintPromptReviewPending)return globalThis.AtelierApp.setMessage('Hãy hoàn tất tác vụ hiện tại.','error');
   if(!globalThis.AtelierApp.current||!globalThis.AtelierApp.sourceImage)return globalThis.AtelierApp.setMessage('Hãy chọn ảnh người mẫu trước.','error');
+  const opaqueNavyInsert=globalThis.AtelierApp.$('opaqueNavyInsert')?.checked===true;
   const prompt=globalThis.AtelierApp.$('tryonDescription').value.trim(),type=selectedOutfitType(),model=globalThis.AtelierApp.$('tryonDescriptionModel');
   if(!prompt)return globalThis.AtelierApp.setMessage('Hãy nhập mô tả trang phục hoặc phụ kiện mới.','error');
   if(!model.value||model.disabled)return globalThis.AtelierApp.setMessage('Hãy chọn model Inpainting sẵn sàng.','error');
   if(batch&&!type.category&&!type.classes)return globalThis.AtelierApp.setMessage('Loại này cần tô vùng riêng và chạy từng ảnh.','error');
-  const automatic=batch||globalThis.AtelierApp.$('autoMaskToggle').checked;
+  if(opaqueNavyInsert&&batch)return globalThis.AtelierApp.setMessage('Hãy tô riêng lớp vải và chạy từng ảnh.','error');
+  const automatic=!opaqueNavyInsert&&(batch||globalThis.AtelierApp.$('autoMaskToggle').checked);
   if(!automatic&&globalThis.AtelierApp.editableMaskStats().selected<globalThis.AtelierApp.editableMaskStats().minimum){globalThis.AtelierApp.showMaskGuide(globalThis.AtelierApp.editableMaskStats());return;}
   const scope=globalThis.AtelierApp.$('batchScope').value;
   const targets=(batch?(scope==='group'?globalThis.AtelierApp.images.filter(item=>item.group===globalThis.AtelierApp.current.group):scope==='selected'?globalThis.AtelierApp.images:[globalThis.AtelierApp.current]):[globalThis.AtelierApp.current]).slice(0,12);
-  const base={modelId:model.value,processingMode:window.ATELIER_PROMPTS.tasks['outfit-description'].processingMode,removalTarget:'custom',fillMode:window.ATELIER_PROMPTS.tasks['outfit-description'].fillMode,forbiddenReplacement:'',prompt,negativePrompt:descriptionModelValues().supportsNegative?globalThis.AtelierApp.$('tryonDescriptionNegative').value.trim():'',seed:globalThis.AtelierApp.seedForRun('tryonSeed'),count:Number(globalThis.AtelierApp.$('tryonCount').value),...descriptionRunSettings(),expand:8,blur:5,useModelProfile:true,semanticCheck:false,autoRetry:false};
+  const base={opaqueNavyInsert,modelId:model.value,processingMode:window.ATELIER_PROMPTS.tasks['outfit-description'].processingMode,removalTarget:'custom',fillMode:window.ATELIER_PROMPTS.tasks['outfit-description'].fillMode,forbiddenReplacement:'',prompt,negativePrompt:descriptionModelValues().supportsNegative?globalThis.AtelierApp.$('tryonDescriptionNegative').value.trim():'',seed:globalThis.AtelierApp.seedForRun('tryonSeed'),count:Number(globalThis.AtelierApp.$('tryonCount').value),...descriptionRunSettings(),expand:8,blur:5,useModelProfile:true,semanticCheck:false,autoRetry:false};
   const sourceId=globalThis.AtelierApp.current.id,protectedMask=globalThis.AtelierApp.binaryMaskDataUrl(false,true),personIndex=Number(globalThis.AtelierApp.$('personSelect').value);
   descriptionTryonRunning=true;globalThis.AtelierApp.inpaintPromptReviewPending=true;
   const outputs=[],errors=[];

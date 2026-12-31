@@ -54,11 +54,15 @@ def model_profile(model_path, model_id):
     family = FAMILIES.get(index.get('_class_name'))
     if not family:
         raise ValueError('Pipeline này chưa hỗ trợ quy trình Ảnh mới.')
-    if TEXT_ENCODERS[family] == 'clip':
+    supported = {'sd35-medium': 'sd35', 'realvisxl-v3-inpaint': 'sdxl'}
+    if TEXT_ENCODERS[family] == 'clip' and supported.get(model_id) != family:
         raise ValueError('Model dùng CLIP để mã hóa prompt đã bị loại vĩnh viễn. Hãy chọn FLUX Chroma1-HD (T5).')
     presets = read_catalog()['runtimePresets']['textToImage']
     profile = dict(presets['profiles'][family])
     policy=model_policy(model_id, index['_class_name'])
+    if supported.get(model_id) == family:
+        policy = dict(encoder='clip+t5' if family == 'sd35' else 'clip',
+                      pipeline=index['_class_name'], maxSequenceLength=77, supportsNegative=True)
     if not policy:raise ValueError('Thiếu cấu hình encoder cho model.')
     profile.update(family=family, pipeline=index['_class_name'], modelId=model_id, encoderPolicy=policy,
                    supportsNegative=policy['supportsNegative'], supportsDetail=family in ('sd35', 'sdxl'),
@@ -78,7 +82,8 @@ def plan(body, model_path, model_id):
     framing = body.get('framing', 'as-described')
     if not isinstance(framing, str) or framing not in FRAMING:
         raise ValueError('Khung hình không hợp lệ.')
-    effective_prompt = FRAMING[framing] + prompt
+    frame = FRAMING[framing]
+    effective_prompt = frame.replace('{prompt}', prompt, 1) if '{prompt}' in frame else frame + prompt
     negative = text(body.get('negativePrompt', ''), 'Điều cần tránh')
     quality = body.get('quality', 'balanced')
     if quality not in ('fast', 'balanced', 'quality', 'custom'):
@@ -131,10 +136,17 @@ def plan(body, model_path, model_id):
             if tokens > limit:
                 errors.append(f'{item["name"]} · {"mô tả" if prefix == "prompt" else "điều cần tránh"}: {tokens}/{limit} token. Hãy rút gọn nội dung.')
         encoders.append(item)
+    quality_options = {}
+    if profile['family']=='sd35':
+        from .geometry import subject
+        if not isinstance(body.get('geometryGuard',True),bool):
+            raise ValueError('Tùy chọn kiểm tra hình học không hợp lệ.')
+        if body.get('geometryGuard',True) and body.get('runMode','generate')=='generate':
+            quality_options['geometrySubject'] = subject(prompt)
     return {'ok': True, 'valid': not errors, 'version': VERSION, 'profile': profile, 'encoders': encoders,
             'errors': errors, 'warnings': warnings, 'inputs': inputs, 'prompt': prompt, 'negativePrompt': negative,
             'settings': {'modelId': model_id, 'quality': quality, 'width': width, 'height': height, 'framing': framing,
-                         'steps': steps, 'guidance': guidance, 'seed': seed, 'count': count, 'skipLayerGuidance': slg}}
+                         'steps': steps, 'guidance': guidance, 'seed': seed, 'count': count, 'skipLayerGuidance': slg, **quality_options}}
 
 
 def source_result(outputs, name, expected_sha):
@@ -160,6 +172,7 @@ def _save(image, output, data):
     metadata = {**data, 'schemaVersion': VERSION, 'sha256': digest, 'width': image.width, 'height': image.height}
     output.with_suffix('.json').write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding='utf-8')
     return {'seed': data['seed'], 'image': '/outputs/chroma/' + output.name, 'source': output.name, 'sha256': digest,
+            'geometry':data.get('geometry'),
             'width': image.width, 'height': image.height, 'model': data['model'],
             'parentImage': '/outputs/chroma/' + data['parent']['source'] if data.get('parent') else None,
             'canDetail': data.get('family') in ('sd35', 'sdxl'), 'method': data.get('method', 'generate')}
@@ -207,6 +220,14 @@ def generate(body, env):
             request.update(steps=40)
     model_id = str(request.get('modelId') or 'flux-2-klein-4b')
     model_path = env['CHROMA_ROOT'] if model_id == 'flux-chroma1-hd' else env['text_to_image_model_path'](model_id)
+    saved = {}
+    if body.get('resume') and job_id and all(c.isalnum() or c in '-_' for c in job_id):
+        from services.ai.runtime import metadata
+        path = Path(env['JOBS_DIR']) / f'{job_id}.json'
+        if metadata.exists(path):
+            saved = metadata.read(path)
+            if request.get('seed') is None and saved.get('baseSeed') is not None:
+                request['seed'] = saved['baseSeed']
     prepared = plan(request, model_path, model_id)
     if not prepared['valid']:
         raise ValueError(' '.join(prepared['errors']))
@@ -232,6 +253,7 @@ def generate(body, env):
         try:
             pipe.remove_all_hooks()
             pipe = cls(**pipe.components)
+            pipe._atelier_clip_task = 'sd35' if profile['family'] == 'sd35' else 'realvis'
             if env['device'] == 'cuda':
                 pipe.enable_model_cpu_offload()
             env['configure_vae_memory'](pipe)
@@ -248,25 +270,49 @@ def generate(body, env):
     import uuid
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ') + '-' + uuid.uuid4().hex[:12]
     results, inference_started = [], time.perf_counter()
+    reusable = {}
+    for item in saved.get('results', []):
+        try:
+            _, details = source_result(env['OUTPUTS'], item.get('source'), item.get('sha256'))
+            if (details.get('settings') == cfg and details.get('model') == model_id
+                    and details.get('seed') == item.get('seed') and details.get('method') == method
+                    and details['request']['prompt'] == prepared['prompt']
+                    and details['request']['negativePrompt'] == prepared['negativePrompt']):
+                reusable[(details.get('geometry') or {}).get('initialSeed',item['seed'])] = item
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+    update(job_id, baseSeed=cfg['seed'], results=list(reusable.values()), completedSteps=0)
+    skipped = 0
+    retries = 0
     try:
         for index in range(cfg['count']):
             active(job_id)
             seed = (cfg['seed'] + index) % (MAX_SEED + 1)
+            if seed in reusable:
+                skipped += 1
+                results.append({k: v for k, v in reusable[seed].items() if k not in ('timestamp', 'kind', 'file')})
+                continue
             total_steps = cfg['steps'] if method != 'detail' else max(1, int(cfg['steps'] * .2))
+            geometry = None
+            kind = cfg.get('geometrySubject') if method=='generate' else None
             if method == 'upscale':
                 total_steps = 1
             update(job_id, stage='text-generating', currentVariant=index+1, currentStep=0,
-                   totalSteps=total_steps, totalWorkSteps=cfg['count']*total_steps, completedSteps=index*total_steps, seed=seed,
+                   totalSteps=total_steps, resumedSteps=skipped*total_steps, totalWorkSteps=(cfg['count']+retries)*total_steps, completedSteps=(index+retries)*total_steps, seed=seed,
                    _event={'type': 'variant.started', 'message': f'Đang xử lý phương án {index+1}/{cfg["count"]}'})
             preview_path = Path(env['JOBS_DIR']) / 'previews' / f'new-image-{stamp}-{index}.jpg'
+            variant_started = time.perf_counter()
             def callback(pipeline, step_index, timestep, kwargs):
                 active(job_id)
                 completed = min(total_steps, int(step_index)+1)
-                extra = {}
+                extra = dict(secondsPerStep=round((time.perf_counter()-variant_started)/max(1,completed), 3))
+                if torch.cuda.is_available():
+                    extra.update(reservedVramMb=round(torch.cuda.memory_reserved()/1048576),
+                                 peakVramMb=round(torch.cuda.max_memory_allocated()/1048576))
                 if body.get('livePreview', True) and (completed == total_steps or completed % max(4, total_steps//3) == 0):
                     if env['save_diffusion_preview'](pipeline, kwargs.get('latents'), preview_path, cfg['width'], cfg['height']):
                         extra['preview'] = {'file': str(preview_path.relative_to(env['ROOT'])), 'step': completed, 'variant': index+1}
-                update(job_id, currentStep=completed, completedSteps=index*total_steps+completed,
+                update(job_id, currentStep=completed, completedSteps=(index+retries)*total_steps+completed,
                        currentVramMb=round(torch.cuda.memory_allocated()/1048576, 1) if torch.cuda.is_available() else 0, **extra)
                 return kwargs
             if method == 'upscale':
@@ -282,23 +328,65 @@ def generate(body, env):
                         extra.update(image=original.convert('RGB').resize((cfg['width'], cfg['height']), Image.Resampling.LANCZOS), strength=.2)
                 elif cfg['skipLayerGuidance']:
                     extra.update(skip_guidance_layers=[7, 8, 9], skip_layer_guidance_scale=2.8)
-                image = env['traced_pipeline_call'](pipe, **prepared['inputs'], **extra,
-                    generator=torch.Generator('cpu').manual_seed(seed), num_inference_steps=cfg['steps'],
-                    guidance_scale=cfg['guidance'], width=cfg['width'], height=cfg['height'], num_images_per_prompt=1,
-                    callback_on_step_end=callback, callback_on_step_end_tensor_inputs=['latents']).images[0]
+                initial_seed = seed
+                attempts = []
+                best = None
+                if kind:
+                    from .geometry import check, retry_hint, retry_negative, oblique
+                for attempt in range(3 if kind else 1):
+                    active(job_id)
+                    inputs = prepared['inputs']
+                    if attempt:
+                        retries += 1
+                        seed = (initial_seed + attempt*104729) % (MAX_SEED+1)
+                        try:
+                            hint = retry_hint(kind,prepared['prompt'],attempt)
+                            wording = prepared['prompt']+' '+hint
+                            avoid = prepared['negativePrompt']
+                            if kind in ('chair','glasses') and oblique(prepared['prompt']):
+                                if kind=='glasses' or 'front-view' in attempts[0]['issues']:
+                                    wording = hint+' '+prepared['prompt']
+                                    avoid = ', '.join(filter(None,[avoid,retry_negative(kind)]))
+                            alternate = plan({**request,'prompt':wording,'negativePrompt':avoid},model_path,model_id)
+                        except ValueError:
+                            alternate = None
+                        if alternate and alternate['valid']:
+                            inputs = alternate['inputs']
+                        variant_started = time.perf_counter()
+                        update(job_id,stage='text-generating',seed=seed,currentStep=0,
+                               totalWorkSteps=(cfg['count']+retries)*total_steps,
+                               _event={'type':'variant.started','message':f'Kiểm tra hình học · thử lại {attempt}/2 với seed {seed}'})
+                    image = env['traced_pipeline_call'](pipe, **inputs, **extra,
+                        generator=torch.Generator('cpu').manual_seed(seed), num_inference_steps=cfg['steps'],
+                        guidance_scale=cfg['guidance'], width=cfg['width'], height=cfg['height'], num_images_per_prompt=1,
+                        callback_on_step_end=callback, callback_on_step_end_tensor_inputs=['latents']).images[0]
+                    if not kind:
+                        break
+                    issues = check(image,kind,prepared['prompt'])
+                    attempts.append(dict(seed=seed,issues=issues,prompt=inputs['prompt'][0],
+                                         negativePrompt=inputs.get('negative_prompt',[''])[0]))
+                    score = sum(1 if i=='front-view' else 4 if i=='extra-legs' else 3 for i in issues)
+                    if best is None or score<best[0]:
+                        best = score, seed, image, issues
+                    if not issues:
+                        break
+                if kind:
+                    _,seed,image,issues = best
+                    geometry = dict(initialSeed=initial_seed,selectedSeed=seed,subject=kind,
+                                    attempts=attempts,issues=issues,needsReview=bool(issues))
             active(job_id)
             output = output_dir / f'chroma-{stamp}-seed-{seed}.png'
-            update(job_id, stage='text-saving', completedSteps=(index+1)*total_steps,
+            update(job_id, stage='text-saving', completedSteps=(index+1+retries)*total_steps,
                    _event={'type': 'image.decoded', 'message': f'Đang lưu phương án {index+1}'})
             data = {'model': model_id, 'family': profile['family'], 'seed': seed, 'method': method,
                     'request': {**request, **cfg, 'prompt': prepared['prompt'], 'negativePrompt': prepared['negativePrompt']},
                     'parent': {'source': source.name, 'sha256': parent['sha256']} if source else None,
-                    'promptHistory': env['prompt_history'](), 'settings': cfg,
+                    'promptHistory': env['prompt_history'](), 'settings': cfg, 'geometry':geometry,
                     'runtime': runtime,
                     'note': 'Phóng lớn nội suy và tăng nét nhẹ; không sinh thêm chi tiết bằng AI.' if method == 'upscale' else ''}
             result = _save(image, output, data)
             results.append(result)
-            update(job_id, currentStep=total_steps, completedSteps=(index+1)*total_steps,
+            update(job_id, currentStep=total_steps, completedSteps=(index+1+retries)*total_steps,
                    preview={'file': str(output.relative_to(env['ROOT'])), 'step': total_steps,
                             'variant': index+1, 'updatedAt': datetime.now(timezone.utc).isoformat()},
                    _result={'kind': 'text-to-image', 'file': str(output.relative_to(env['ROOT'])), **result},

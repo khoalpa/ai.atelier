@@ -3,12 +3,12 @@
 // Dependencies: $, cleanupOldJobs, outputUrl, renderRunPromptTraces, setMessage, setStudioCommandCollapsed, showGenerationResult, studioMode, updateStudioCommandVisibility
 module.exports=function createJobs(deps){
 let activeJobId, jobPollTimer, jobEventSource, activityState, activityClockTimer, STAGE_LABELS, PIPELINE_STAGES, INPAINT_STAGES, OUTPAINT_STAGES, TEXT_TO_IMAGE_STAGES, escapeHtml, readableRequestError, formatDuration, dismissedProgressJobs, currentAppView, jobsRefreshTimer;
-function setActiveJob(jobId) {
+function setActiveJob(jobId, { restoring = false } = {}) {
   activeJobId = jobId;
   window.AtelierStore?.set({activeJobId:jobId||''});
   if (jobId) {
     localStorage.setItem('activeJobId', jobId);
-    activityState={jobId,taskType:deps.studioMode==='chroma'?'text-to-image':deps.studioMode==='body'?'character':deps.studioMode,status:'running',stage:'preparing',startedAt:new Date().toISOString(),events:[],results:[]};
+    activityState={jobId,restoring,taskType:deps.studioMode==='chroma'?'text-to-image':deps.studioMode==='body'?'character':deps.studioMode,status:'running',stage:'preparing',startedAt:new Date().toISOString(),events:[],results:[]};
     renderActivity(activityState);
   } else localStorage.removeItem('activeJobId');
   window.ServiceManagerUI?.syncRestart();
@@ -16,6 +16,7 @@ function setActiveJob(jobId) {
   deps.$('resumeJobButton').disabled = !jobId;
   deps.$('jobProgress').hidden = !jobId;
   if (jobPollTimer) clearInterval(jobPollTimer);
+  jobPollTimer=null;
   if(jobEventSource){jobEventSource.close();jobEventSource=null;}
   if (jobId) connectJobStream(jobId);
   if(activityClockTimer)clearInterval(activityClockTimer);
@@ -23,11 +24,17 @@ function setActiveJob(jobId) {
 }
 
 function connectJobStream(jobId){
-  if(!globalThis.EventSource){jobPollTimer=setInterval(()=>pollJobStatus().catch(()=>{}),1200);return;}
+  function lost(){
+    if(activeJobId===jobId&&activityState&&!activityState.disconnected)
+      renderActivity({...activityState,disconnected:true,stalled:false});
+  }
+  if(!globalThis.EventSource){jobPollTimer=setInterval(()=>pollJobStatus().catch(lost),1200);return;}
   jobEventSource=new EventSource(`/api/job-events?jobId=${encodeURIComponent(jobId)}`);
   jobEventSource.addEventListener('state',(event)=>{if(activeJobId!==jobId)return;try{applyJobState(JSON.parse(event.data));}catch{}});
-  jobEventSource.addEventListener('end',()=>{jobEventSource?.close();jobEventSource=null;});
-  jobEventSource.onerror=()=>{jobEventSource?.close();jobEventSource=null;if(activeJobId&&!jobPollTimer)jobPollTimer=setInterval(()=>pollJobStatus().catch(()=>{}),1200);};
+  jobEventSource.addEventListener('end',()=>{if(jobEventSource===stream){stream.close();jobEventSource=null;}});
+  jobEventSource.addEventListener('heartbeat',lost);
+  const stream=jobEventSource;
+  jobEventSource.onerror=()=>{if(jobEventSource!==stream)return;lost();jobEventSource?.close();jobEventSource=null;if(activeJobId&&!jobPollTimer)jobPollTimer=setInterval(()=>pollJobStatus().catch(lost),1200);};
 }
 
 function activityProgress(state){
@@ -45,7 +52,10 @@ function generationProgressInfo(state){
   const measured=state.status==='completed'||Number(state.totalWorkSteps)>0||Number(state.totalSeeds)>0;
   const generating=['inpaint-generating','text-generating','result','preview'].includes(state.stage);
   const elapsed=Math.max(0,(Date.now()-Date.parse(state.startedAt||state.updatedAt||new Date()))/1000);
-  const measuredEta=generating&&progress>0&&!done?elapsed*(1-progress)/progress:NaN;
+  const steps=Number(state.completedSteps)-Number(state.resumedSteps||0);
+  const remaining=Number(state.totalWorkSteps)-Number(state.completedSteps);
+  const measuredEta=generating&&progress>0&&!done&&remaining>0&&steps>0?(state.secondsPerStep||elapsed/steps)*remaining:
+    generating&&state.totalSeeds&&progress>0&&!done?elapsed*(1-progress)/progress:NaN;
   const historicalEta=typeof window!=='undefined'&&!done?window.StudioGuidance?.eta(state):NaN;
   const eta=Number.isFinite(measuredEta)?measuredEta:historicalEta;
   return {done,progress,measured,elapsed,eta,percent:Math.round(progress*100)};
@@ -53,19 +63,29 @@ function generationProgressInfo(state){
 
 function activityTiming(state,done){
   const finalizing=['inpaint-blending','inpaint-texture-recovery','inpaint-structural-refine','inpaint-structural-analysis','inpaint-saving','inpaint-variant-complete'].includes(state.stage);
-  const lastUpdate=Date.parse(state.updatedAt||state.startedAt||new Date()),staleSeconds=Math.max(0,(Date.now()-lastUpdate)/1000),stalled=!done&&(state.stalled===true||staleSeconds>=300);
+  const stalled=!done&&!state.disconnected&&['running','cancelling'].includes(state.status)&&state.stalled===true;
   return {finalizing,stalled};
 }
 
+function activityLabel(state){
+  if(state.disconnected)return 'Mất kết nối · đang kết nối lại';
+  if(state.status==='queued')return 'Đang chờ'+(state.queuePosition?' · vị trí '+state.queuePosition+'/'+state.queueLength:'');
+  if(state.status==='interrupted')return 'Gián đoạn';
+  if(activityTiming(state,false).stalled)return 'Nghi bị treo · không có tiến triển '+formatDuration(state.staleSeconds);
+  return '';
+}
+
 function liveEta(state,info){
+  if(state.disconnected||state.status==='interrupted')return 'Chưa thể ước tính';
+  if(state.status==='queued')return state.waitSeconds>0?'Dự kiến chờ '+formatDuration(state.waitSeconds):state.queuePosition===1?'Tiếp theo':'Chưa đủ dữ liệu';
   const {stalled,finalizing}=activityTiming(state,info.done);
-  return info.done?'Đã kết thúc':stalled?'Có thể đã treo':finalizing?'Sắp xong':'Còn lại (ước tính) '+formatDuration(info.eta);
+  return info.done?'Đã kết thúc':stalled?'Chưa có tiến triển':finalizing?'Sắp xong':Number.isFinite(info.eta)?'Còn lại (ước tính) '+formatDuration(info.eta):'Đang tính thời gian';
 }
 
 function refreshActivityClock(){
   const state=activityState;if(!state)return;
   const info=generationProgressInfo(state),done=info.done,{finalizing,stalled}=activityTiming(state,done);
-  deps.$('activityElapsed').textContent=formatDuration(info.elapsed);deps.$('activityEta').textContent=done?'00:00':stalled?'Có thể đã treo':finalizing?'Sắp xong':formatDuration(info.eta);
+  deps.$('activityElapsed').textContent=formatDuration(info.elapsed);deps.$('activityEta').textContent=done?'00:00':activityLabel(state)?liveEta(state,info):stalled?'Có thể đã treo':finalizing?'Sắp xong':formatDuration(info.eta);
   const target=state.taskType==='text-to-image'?deps.$('chromaLiveProgress'):deps.$('editorLiveProgress');
   const live=target?.querySelector('[data-live-status]');if(!live)return;
   live.querySelector('[data-live-elapsed]')?.replaceChildren(`Đã chạy ${formatDuration(info.elapsed)}`);
@@ -116,16 +136,16 @@ function renderGenerationLive(state,progress,elapsed,eta,done){
   const preview=state.preview?.file||state.preview?.url||(state.results||[]).at(-1)?.file;
   const previewUrl=preview?deps.outputUrl(preview):'';
   const previewVersion=state.preview?.updatedAt??((state.preview?.file||state.preview?.url)?preview:state.results?.at(-1)?.updatedAt??preview)??'';
-  const stage=state.taskType==='outpaint'&&state.stage==='inpaint-generating'?'Đang mở rộng ảnh':STAGE_LABELS[state.stage]||state.stage||'Đang chuẩn bị';
+  const stage=activityLabel(state)||(state.taskType==='outpaint'&&state.stage==='inpaint-generating'?'Đang mở rộng ảnh':STAGE_LABELS[state.stage]||state.stage||'Đang chuẩn bị');
   const title=done?(state.status==='completed'?'Đã hoàn tất':state.status==='failed'?'Tạo ảnh gặp lỗi':'Đã hủy'):stage;
   const steps=state.totalSteps?`Bước ${state.currentStep||0}/${state.totalSteps}`:'Đang chờ số bước';
   const variants=state.totalVariants?`Phương án ${state.currentVariant||1}/${state.totalVariants}`:'';
   const events=(state.events||[]).slice(-20).map(event=>`<li>${escapeHtml(event.message)}</li>`).join('');
   const phases=['Chuẩn bị','Nạp model','Tạo ảnh','Hoàn thiện và lưu','Hoàn tất'];
   const phase=state.status==='completed'?4:/saving|decoding|blending|refine|analysis|variant-complete|seam-repair|texture-recovery|layout-ready/.test(state.stage||'')?3:/generating|^result$|^preview$/.test(state.stage||'')?2:/model|loading/.test(state.stage||'')?1:0;
-  const renderSignature=JSON.stringify([state.jobId,state.status,state.stage,info.percent,info.measured,previewUrl,previewVersion,state.currentStep,state.totalSteps,state.currentVariant,state.totalVariants,state.model,state.seed,state.width,state.height,state.device,state.currentVramMb,state.peakVramMb,state.error,state.cancelRequested,state.events,(state.results||[]).length]);
+  const renderSignature=JSON.stringify([state.jobId,state.status,state.stage,stage,state.waitSeconds,info.percent,info.measured,previewUrl,previewVersion,state.currentStep,state.totalSteps,state.currentVariant,state.totalVariants,state.model,state.seed,state.width,state.height,state.device,state.currentVramMb,state.peakVramMb,state.error,state.cancelRequested,state.events,(state.results||[]).length]);
   if(liveContent.dataset.renderSignature===renderSignature){refreshActivityClock();return;}liveContent.dataset.renderSignature=renderSignature;
-  liveContent.innerHTML=`<div class="generation-live-preview">${previewUrl?`<img src="${escapeHtml(previewUrl)}?v=${encodeURIComponent(previewVersion)}" alt="Ảnh xem trước"><span>Ảnh xem trước</span>`:`<div class="activity-empty">${escapeHtml(stage)}</div>`}</div><div class="generation-live-copy"><div class="generation-live-head"><strong>${escapeHtml(title)}</strong><small>${info.measured?info.percent+'%':'Đang xử lý'}</small></div><small>${[variants,steps,state.model,state.seed!==undefined?'Seed '+state.seed:'',state.width&&state.height?state.width+' × '+state.height:''].filter(Boolean).map(escapeHtml).join(' · ')}</small><div class="generation-live-bar ${!info.measured&&!done?'indeterminate':''}" role="progressbar" aria-label="Tiến trình tạo ảnh" aria-valuemin="0" aria-valuemax="100" ${info.measured?`aria-valuenow="${info.percent}"`:''}><span style="width:${info.measured?info.percent:35}%"></span></div><div class="generation-live-stats"><span data-live-elapsed>Đã chạy ${formatDuration(info.elapsed)}</span><span data-live-eta>${liveEta(state,info)}</span></div>${state.error?`<p class="generation-error">${escapeHtml(state.error)}</p>`:''}<details class="generation-details" ${detailsOpen?'open':''}><summary>Chi tiết</summary><ol class="generation-phases">${phases.map((label,index)=>`<li class="${index<phase?'complete':index===phase?'current':''}">${label}</li>`).join('')}</ol><small>${state.device==='cuda'?'VRAM '+Number(state.currentVramMb||state.peakVramMb||0).toFixed(0)+' MB':'Thiết bị: '+(state.device||'Đang xác định')}</small><ul>${events||'<li>Đang chờ sự kiện xử lý.</li>'}</ul></details><div class="generation-live-actions">${done?`<button type="button" data-inline-result ${!(state.results||[]).length?'disabled':''}>Xem kết quả</button><button type="button" data-inline-close>Đóng</button>`:'<button type="button" class="danger" data-inline-cancel>Hủy an toàn</button>'}</div></div>`;
+  liveContent.innerHTML=`<div class="generation-live-preview">${previewUrl?`<img src="${escapeHtml(previewUrl)}?v=${encodeURIComponent(previewVersion)}" alt="Ảnh xem trước"><span>Ảnh xem trước</span>`:`<div class="activity-empty">${escapeHtml(stage)}</div>`}</div><div class="generation-live-copy"><div class="generation-live-head"><strong>${escapeHtml(title)}</strong><small>${info.measured?info.percent+'%':activityLabel(state)?'—':'Đang xử lý'}</small></div><small>${[variants,steps,state.model,state.seed!==undefined?'Seed '+state.seed:'',state.width&&state.height?state.width+' × '+state.height:''].filter(Boolean).map(escapeHtml).join(' · ')}</small><div class="generation-live-bar ${!info.measured&&!done?'indeterminate':''}" role="progressbar" aria-label="Tiến trình tạo ảnh" aria-valuemin="0" aria-valuemax="100" ${info.measured?`aria-valuenow="${info.percent}"`:''}><span style="width:${info.measured?info.percent:35}%"></span></div><div class="generation-live-stats"><span data-live-elapsed>Đã chạy ${formatDuration(info.elapsed)}</span><span data-live-eta>${liveEta(state,info)}</span></div>${state.error?`<p class="generation-error">${escapeHtml(state.error)}</p>`:''}<details class="generation-details" ${detailsOpen?'open':''}><summary>Chi tiết</summary><ol class="generation-phases">${phases.map((label,index)=>`<li class="${index<phase?'complete':index===phase?'current':''}">${label}</li>`).join('')}</ol><small>${state.device==='cuda'?'VRAM '+Number(state.currentVramMb||state.peakVramMb||0).toFixed(0)+' MB'+(state.reservedVramMb?' · dự trữ '+Number(state.reservedVramMb)+' MB · đỉnh '+Number(state.peakVramMb)+' MB':''):'Thiết bị: '+(state.device||'Đang xác định')}</small><ul>${events||'<li>Đang chờ sự kiện xử lý.</li>'}</ul></details><div class="generation-live-actions">${done?`<button type="button" data-inline-result ${!(state.results||[]).length?'disabled':''}>Xem kết quả</button><button type="button" data-inline-close>Đóng</button>`:'<button type="button" class="danger" data-inline-cancel>Hủy an toàn</button>'}</div></div>`;
   const guidance=window.StudioGuidance?.stageHint(state);if(guidance){const paragraph=document.createElement('p');paragraph.className='generation-stage-hint';paragraph.textContent=guidance;target.querySelector('.generation-live-copy')?.append(paragraph);}
   const collapseButton=document.createElement('button');collapseButton.type='button';collapseButton.className='generation-live-toggle';
   const syncCollapse=()=>{const collapsed=target.classList.contains('is-collapsed');collapseButton.textContent=collapsed?'Mở tiến trình':'Thu gọn';collapseButton.setAttribute('aria-expanded',String(!collapsed));collapseButton.setAttribute('aria-label',collapsed?'Mở chi tiết tiến trình':'Thu gọn tiến trình');};
@@ -147,11 +167,11 @@ function renderActivity(state){
   const progressInfo=generationProgressInfo(state),elapsed=progressInfo.elapsed,eta=progressInfo.eta;
   deps.$('activityPercent').textContent=progressInfo.measured?`${percent}%`:'Đang xử lý';
   const {finalizing,stalled}=activityTiming(state,done);
-  deps.$('activityElapsed').textContent=formatDuration(elapsed);deps.$('activityEta').textContent=done?'00:00':stalled?'Có thể đã treo':finalizing?'Sắp xong':formatDuration(eta);
+  deps.$('activityElapsed').textContent=formatDuration(elapsed);deps.$('activityEta').textContent=done?'00:00':activityLabel(state)?liveEta(state,progressInfo):stalled?'Có thể đã treo':finalizing?'Sắp xong':formatDuration(eta);
   const gpuTotal=Number(state.gpuMemoryMb||0),gpuUsed=Math.min(Number(state.currentVramMb||state.peakVramMb||0),gpuTotal||Infinity);
   deps.$('activityGpu').textContent=state.device==='cuda'?`${gpuUsed.toFixed(0)} / ${gpuTotal.toFixed(0)} MB`:'CPU';
-  const stageLabel=state.taskType==='outpaint'&&state.stage==='inpaint-generating'?'Đang mở rộng ảnh':STAGE_LABELS[state.stage]||state.stage||'Đang chuẩn bị';
-  deps.$('activityTitle').textContent=done?(state.status==='completed'?'Đã tạo xong các phương án':state.status==='cancelled'?'Đã hủy tác vụ':'Tác vụ gặp lỗi'):stalled?`${stageLabel} · có thể đã treo`:stageLabel;
+  const stageLabel=activityLabel(state)||(state.taskType==='outpaint'&&state.stage==='inpaint-generating'?'Đang mở rộng ảnh':STAGE_LABELS[state.stage]||state.stage||'Đang chuẩn bị');
+  deps.$('activityTitle').textContent=done?(state.status==='completed'?'Đã tạo xong các phương án':state.status==='cancelled'?'Đã hủy tác vụ':'Tác vụ gặp lỗi'):stageLabel;
   const imagePart=state.total?`Ảnh ${Math.min(state.current||1,state.total)}/${state.total}`:'';const seedPart=state.totalSeeds?`Seed ${state.completedSeeds||0}/${state.totalSeeds}`:'';const variantPart=state.totalVariants?`Phương án ${state.currentVariant||1}/${state.totalVariants}`:'';const stepPart=state.totalSteps&&['inpaint-generating','text-generating'].includes(state.stage)?`Bước ${state.currentStep||0}/${state.totalSteps}`:'';
 deps.$('activitySubtitle').textContent=[imagePart,variantPart,seedPart,stepPart,done?`${(state.results||[]).length} kết quả`:`${progressInfo.measured?percent+'%':'Đang xử lý'} · ${state.sampleId||''}`].filter(Boolean).join(' · ');
   deps.$('activityCancel').disabled=!activeJobId||done;deps.$('activityClose').hidden=!done;deps.$('activityResultCount').textContent=String((state.results||[]).length);
@@ -164,7 +184,7 @@ deps.$('activitySubtitle').textContent=[imagePart,variantPart,seedPart,stepPart,
   deps.renderRunPromptTraces(state);
   if((['inpaint','tryon','outpaint','enhance','makeup','character'].includes(state.taskType)||(state.taskType==='text-to-image'&&deps.studioMode==='chroma'))&&currentAppView==='create'){
     const commandBar=deps.$('studioCommandBar'),primary=deps.$('studioPrimaryAction'),copy=deps.$('studioCommandTitle'),hint=deps.$('studioCommandHint'),status=commandBar?.querySelector('.studio-command-state');
-    if(primary&&copy&&hint){const {cancelling,disabled}=generationActionState(state);copy.textContent=done?(state.status==='completed'?'Đã tạo xong':'Tác vụ đã kết thúc'):stageLabel;hint.textContent=done?`${(state.results||[]).length} kết quả · lưu trên máy`:[progressInfo.measured?percent+'%':'Đang xử lý',stepPart].filter(Boolean).join(' · ');primary.disabled=disabled;primary.dataset.command=done?'results':'cancel';primary.textContent=done?'Xem kết quả':cancelling?'Đang hủy…':'Hủy';primary.classList.toggle('danger',!done);status?.classList.toggle('ready',done&&state.status==='completed');}
+    if(primary&&copy&&hint){const {cancelling,disabled}=generationActionState(state);copy.textContent=done?(state.status==='completed'?'Đã tạo xong':'Tác vụ đã kết thúc'):stageLabel;hint.textContent=done?`${(state.results||[]).length} kết quả · lưu trên máy`:[activityLabel(state)?liveEta(state,progressInfo):progressInfo.measured?percent+'%':'Đang xử lý',stepPart].filter(Boolean).join(' · ');primary.disabled=disabled;primary.dataset.command=done?'results':'cancel';primary.textContent=done?'Xem kết quả':cancelling?'Đang hủy…':'Hủy';primary.classList.toggle('danger',!done);status?.classList.toggle('ready',done&&state.status==='completed');}
     const commandNeedsAttention=state.status==='failed'||stalled;
     commandBar?.classList.toggle('is-running',!done&&!commandNeedsAttention);commandBar?.classList.toggle('is-complete',state.status==='completed');commandBar?.style.setProperty('--command-progress',`${progressInfo.measured?percent:0}%`);
     deps.updateStudioCommandVisibility(`job:${state.jobId}:${commandNeedsAttention?'attention':done?state.status:'running'}`,{attention:commandNeedsAttention,error:state.status==='failed',collapseNow:false,collapseAfter:0});
@@ -178,41 +198,66 @@ async function pollJobStatus() {
   const jobId=activeJobId;
   const response=await fetch('/api/job-status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jobId})});
   const state=await response.json();
-  if(activeJobId!==jobId||!response.ok||!state.ok)return;
+  if(activeJobId!==jobId)return;
+  if(!response.ok||!state.ok)throw Error('Mất kết nối dịch vụ AI');
   applyJobState(state);
 }
 
 async function settleJob(jobId, fallbackStatus='completed', error=''){
-  let state=null;
-  try{const response=await fetch('/api/job-status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jobId})});const result=await response.json();if(response.ok&&result.ok)state=result;}catch{}
-  if(!state||!['completed','cancelled','failed'].includes(state.status))state={...(activityState||{}),jobId,status:fallbackStatus,stage:fallbackStatus==='completed'?'done':fallbackStatus,error,updatedAt:new Date().toISOString()};
+  if (activeJobId !== jobId) return;
+  let state;
+  try {
+    const response = await fetch('/api/job-status', {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({jobId})
+    });
+    const result = await response.json();
+    if (response.ok && result.ok && (!result.jobId || result.jobId === jobId)) state = result;
+  } catch {
+    // The original request still supplies a fallback when status is unavailable.
+  }
+  if (activeJobId !== jobId) return;
+  if (!['completed','cancelled','failed'].includes(state?.status)) {
+    state = {...activityState, jobId, status: fallbackStatus, error,
+      stage: fallbackStatus === 'completed' ? 'done' : fallbackStatus,
+      updatedAt: new Date().toISOString()};
+  }
   renderActivity(state);
   globalThis.QualityLearning?.notifyJob(state);
-  if(jobPollTimer){clearInterval(jobPollTimer);jobPollTimer=null;}if(jobEventSource){jobEventSource.close();jobEventSource=null;}if(activityClockTimer){clearInterval(activityClockTimer);activityClockTimer=null;}
-  localStorage.removeItem('activeJobId');if(activeJobId===jobId)activeJobId='';
-  deps.$('cancelJobButton').disabled=true;deps.$('resumeJobButton').disabled=state.status!=='interrupted'||!state.resumable;deps.$('jobProgress').hidden=true;
+  setActiveJob('');
 }
 
 function applyJobState(state){
-  if(!state.ok||state.status==='unknown'||(state.jobId&&state.jobId!==activeJobId))return;
-  state={...(activityState||{}),...state};
+  if (!state.ok || !activeJobId || (state.jobId && state.jobId !== activeJobId)) return;
+  if (state.status === 'unknown') {
+    // A new submission can reach the status endpoint before the queue.
+    if (!activityState?.restoring || state.disconnected) return;
+    const error = 'Không tìm thấy tác vụ đã lưu. Bạn có thể bắt đầu tác vụ mới.';
+    renderActivity({...activityState, restoring:false, disconnected:false, status:'failed', stage:'failed', error});
+    setActiveJob('');
+    deps.setMessage(error, 'error');
+    return;
+  }
+  if (state.status && activityState) activityState.restoring = false;
+  state={...(activityState||{}),disconnected:false,stalled:false,...state};
   renderActivity(state);
   globalThis.QualityLearning?.notifyJob(state);
   const completed=Number(state.completedSeeds||state.current||0), total=Number(state.totalSeeds||state.total||0);
   if(total){deps.$('jobProgress').max=total;deps.$('jobProgress').value=Math.min(completed,total);}
   const detail=state.sampleId?` · ${state.sampleId}`:state.seed!==undefined?` · seed ${state.seed}`:'';
-  deps.setMessage(`Tác vụ ${state.status} · ${state.stage||'đang chuẩn bị'}${detail}`);
+  deps.setMessage(`${deps.$('activityTitle').textContent||state.status}${detail}`);
   deps.$('resumeJobButton').disabled=!(state.status==='interrupted'&&state.resumable);
-  if(['completed','cancelled','failed'].includes(state.status)){if(jobPollTimer){clearInterval(jobPollTimer);jobPollTimer=null;}jobEventSource?.close();jobEventSource=null;localStorage.removeItem('activeJobId');activeJobId='';}
+  if (['completed','cancelled','failed'].includes(state.status)) setActiveJob('');
 }
 
 async function resumeActiveJob() {
   if(!activeJobId)return deps.setMessage('Không có tác vụ bị gián đoạn để tiếp tục.', 'error');
   deps.setMessage('Đang tiếp tục tác vụ từ ảnh chưa hoàn tất gần nhất…');
+  const resumedId = activeJobId;
   const response=await fetch('/api/resume-job',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jobId:activeJobId})});
   const result=await response.json();
+  if (activeJobId !== resumedId) return;
   if(!response.ok||!result.ok)throw new Error(result.error||'Không thể tiếp tục tác vụ');
-  deps.setMessage(`Đã tiếp tục và hoàn tất ${result.completed}/${result.requested} ảnh.`, 'success');
+  deps.setMessage(`Đã tiếp tục và lưu ${result.completed??result.results?.length??0} ảnh.`, 'success');
   setActiveJob('');
 }
 
@@ -220,9 +265,23 @@ async function cancelActiveJob() {
   if (!activeJobId) return deps.setMessage('Không có tác vụ đang chạy để hủy.', 'error');
   const cancellingJobId=activeJobId;
   deps.$('cancelJobButton').disabled=true;deps.$('activityCancel').disabled=true;
-  const response = await fetch('/api/cancel-job', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({jobId:cancellingJobId})});
-  const result = await response.json();
-  if (!response.ok || !result.ok) throw new Error(result.error || 'Không thể gửi yêu cầu hủy');
+  let result;
+  try {
+    const response = await fetch('/api/cancel-job', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({jobId:cancellingJobId})});
+    result = await response.json();
+    if (activeJobId !== cancellingJobId) return;
+    if (!response.ok || !result.ok) throw new Error(result.error || 'Không thể gửi yêu cầu hủy');
+  } catch (error) {
+    if (activeJobId !== cancellingJobId) return;
+    deps.$('cancelJobButton').disabled=false;
+    deps.$('activityCancel').disabled=false;
+    throw error;
+  }
+  if (result.status==='completed') {
+    applyJobState({...result,cancelRequested:false});
+    deps.setMessage('Tác vụ đã hoàn tất trước khi nhận yêu cầu hủy.', 'success');
+    return;
+  }
   const nextState={...activityState,jobId:cancellingJobId,status:result.status||'cancelling',stage:result.status==='cancelled'?'cancelled':(activityState.stage||'preparing'),cancelRequested:true,updatedAt:new Date().toISOString()};
   renderActivity(nextState);
   deps.setMessage(result.status==='cancelled'?'Tác vụ đã được hủy an toàn.':'Đã yêu cầu hủy; hệ thống sẽ dừng tại điểm an toàn gần nhất.','success');
@@ -235,22 +294,72 @@ function jobProgress(job){if(['enhance','makeup','character'].includes(job.taskT
 
 async function runJobAction(action,jobId,button){button.disabled=true;try{if(action==='results'){const response=await fetch('/api/job-status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jobId})}),state=await response.json();if(!response.ok||!state.ok)throw new Error(state.error||'Không thể mở kết quả đã lưu.');deps.showGenerationResult(state);return;}if(action==='resume'){setActiveJob(jobId);await resumeActiveJob();}else if(action==='cancel'){setActiveJob(jobId);await cancelActiveJob();}await loadJobsOverview();}catch(error){deps.setMessage(error.message,'error');button.disabled=false;}}
 
+let jobsRequest=0;
+const historyView={filter:'all',query:''};
+
+function bindHistory(root,jobs){
+  const search=root.querySelector('[data-history-search]');
+  const count=root.querySelector('[data-history-count]');
+  const reset=root.querySelector('[data-history-reset]');
+  const filters=root.querySelectorAll('[data-job-filter]');
+  const normalize=value=>String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replaceAll('đ','d');
+  const cards=Array.from(root.querySelectorAll('[data-job-group]'),(card,index)=>{
+    const job=jobs[index];
+    return {card,job,key:normalize([card.textContent,job.taskType,job.sampleId,job.jobId,job.seed,job.error].join(' '))};
+  });
+  function apply(){
+    const query=normalize(historyView.query.trim());
+    const filter=historyView.filter;
+    let visible=0;
+    for(const button of filters){
+      const selected=button.dataset.jobFilter===filter;
+      button.classList.toggle('is-selected',selected);
+      button.setAttribute('aria-pressed',String(selected));
+    }
+    for(const {card,job,key} of cards){
+      const match=filter==='all'||card.dataset.jobGroup===filter||job.status===filter;
+      card.hidden=!match||!key.includes(query);
+      if(!card.hidden)visible++;
+    }
+    count.textContent=visible||!jobs.length?visible+' / '+jobs.length+' tác vụ':'Không tìm thấy tác vụ';
+    reset.hidden=!query&&filter==='all';
+  }
+  search.value=historyView.query;
+  search.addEventListener('input',()=>{historyView.query=search.value;apply();});
+  for(const button of filters)button.addEventListener('click',()=>{historyView.filter=button.dataset.jobFilter;apply();});
+  reset.addEventListener('click',()=>{historyView.filter='all';historyView.query=search.value='';apply();search.focus();});
+  apply();
+}
+
 async function loadJobsOverview(force=false){
   const root=deps.$('jobsOverview');if(!root)return;
+  const request=++jobsRequest;
   try{
     const response=await fetch('/api/jobs'),result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Không thể đọc danh sách tác vụ');
+    if(request!==jobsRequest)return;
     const jobs=result.jobs||[],running=jobs.filter((job)=>['running','cancelling'].includes(job.status)),interrupted=jobs.filter((job)=>job.status==='interrupted'),completed=jobs.filter((job)=>job.status==='completed'),failed=jobs.filter((job)=>['failed','cancelled'].includes(job.status));
     const signature=JSON.stringify(jobs);if(!force&&root.dataset.jobsSignature===signature){window.WorkQueue?.render(root).catch(error=>deps.setMessage(error.message,'error'));return;}root.dataset.jobsSignature=signature;
     const attention=running.length+interrupted.length+failed.filter(job=>job.status==='failed').length;
-    const summaryTitle=running.length?`${running.length} tác vụ đang xử lý`:interrupted.length?`${interrupted.length} tác vụ đang chờ tiếp tục`:'Mọi tác vụ đã ổn định';
+    const summaryTitle=running.length?`${running.length} tác vụ đang xử lý`:interrupted.length?`${interrupted.length} tác vụ đang chờ tiếp tục`:failed.some(job=>job.status==='failed')?'Có tác vụ cần kiểm tra':'Mọi tác vụ đã ổn định';
+    const previous=root.querySelector('[data-history-search]');
+    const selection=previous&&previous===document.activeElement?[previous.selectionStart,previous.selectionEnd]:null;
+    const expanded=root.querySelector('.jobs-maintenance')?.open;
     root.innerHTML=`<section class="jobs-command"><div class="jobs-command-status"><span class="live-dot ${running.length?'active':''}"></span><div><span class="card-kicker">TRẠNG THÁI HỆ THỐNG</span><strong>${summaryTitle}</strong><small>${attention?`${attention} mục cần theo dõi`:'Không có việc cần xử lý'} · cập nhật ${new Date().toLocaleTimeString('vi-VN')}</small></div></div><div class="jobs-command-actions">${interrupted[0]?`<button class="primary" data-job-action="resume" data-job-id="${escapeHtml(interrupted[0].jobId)}">Tiếp tục tác vụ</button>`:''}<button data-jobs-refresh aria-label="Làm mới danh sách tác vụ">↻ Làm mới</button></div></section>
       <section class="jobs-kpis" aria-label="Tổng quan tác vụ"><article class="active"><span>ĐANG CHẠY</span><strong>${running.length}</strong></article><article><span>GIÁN ĐOẠN</span><strong>${interrupted.length}</strong></article><article><span>HOÀN TẤT</span><strong>${completed.length}</strong></article><article class="${failed.length?'warning':''}"><span>LỖI / ĐÃ HỦY</span><strong>${failed.length}</strong></article></section>
-      <section class="jobs-main"><div class="section-heading jobs-list-heading"><div><span class="card-kicker">LỊCH SỬ XỬ LÝ</span><h2>Tất cả tác vụ</h2></div><div class="jobs-filters" role="group" aria-label="Lọc tác vụ"><button class="is-selected" data-job-filter="all" aria-pressed="true">Tất cả <span>${jobs.length}</span></button><button data-job-filter="attention" aria-pressed="false">Cần chú ý <span>${attention}</span></button><button data-job-filter="completed" aria-pressed="false">Hoàn tất <span>${completed.length}</span></button></div></div><div class="jobs-list">${jobs.map((job)=>{const progress=jobProgress(job),active=['running','cancelling'].includes(job.status),needsAttention=active||job.status==='interrupted'||job.status==='failed';return `<article class="job-card ${active?'is-active':''}" data-job-group="${job.status==='completed'?'completed':needsAttention?'attention':'other'}"><div class="job-status-rail"><span class="job-state ${escapeHtml(job.status)}">${escapeHtml(jobStatusLabel(job.status))}</span></div><div class="job-body"><div class="job-head"><div><strong>${escapeHtml(STAGE_LABELS[job.stage]||job.stage||'Tác vụ xử lý ảnh')}</strong><small>${escapeHtml(job.jobId)}</small></div><time>${job.updatedAt?new Date(job.updatedAt).toLocaleString('vi-VN'):'—'}</time></div><div class="job-progress-row"><div class="job-progress" role="progressbar" aria-valuenow="${progress.percent}" aria-valuemin="0" aria-valuemax="100"><i style="width:${progress.percent}%"></i></div><strong>${progress.percent}%</strong></div><div class="job-foot"><small>${[job.sampleId,progress.total?`${progress.current}/${progress.total} mục`:null,job.seed?`seed ${job.seed}`:null].filter(Boolean).map(escapeHtml).join(' · ')||'Chưa có thông tin tiến độ'}</small><div>${job.status==='interrupted'&&job.resumable?`<button class="primary" data-job-action="resume" data-job-id="${escapeHtml(job.jobId)}">Tiếp tục</button>`:''}${active?`<button class="danger" data-job-action="cancel" data-job-id="${escapeHtml(job.jobId)}">Dừng an toàn</button>`:''}</div></div></div></article>`;}).join('')||'<div class="jobs-empty"><span aria-hidden="true">✓</span><strong>Chưa có hoạt động</strong><p>Tác vụ tạo và chỉnh sửa ảnh sẽ xuất hiện tại đây.</p></div>'}</div></section>
+      <section class="jobs-main"><div class="section-heading jobs-list-heading"><div><span class="card-kicker">LỊCH SỬ XỬ LÝ</span><h2>Tất cả tác vụ</h2></div><div class="jobs-filters" role="group" aria-label="Lọc tác vụ"><button class="is-selected" data-job-filter="all" aria-pressed="true">Tất cả <span>${jobs.length}</span></button><button data-job-filter="attention" aria-pressed="false">Cần chú ý <span>${attention}</span></button><button data-job-filter="failed" aria-pressed="false">Lỗi <span>${jobs.filter(job=>job.status==='failed').length}</span></button><button data-job-filter="completed" aria-pressed="false">Hoàn tất <span>${completed.length}</span></button></div></div><div class="history-tools"><input type="search" aria-label="Tìm tác vụ" placeholder="Tìm mã tác vụ, ảnh, seed hoặc lỗi" data-history-search><span role="status" data-history-count></span><button data-history-reset hidden>Xóa bộ lọc</button></div><div class="jobs-list">${jobs.map((job)=>{const progress=jobProgress(job),active=['running','cancelling'].includes(job.status),needsAttention=active||job.status==='interrupted'||job.status==='failed';return `<article class="job-card ${active?'is-active':''}" data-job-group="${job.status==='completed'?'completed':needsAttention?'attention':'other'}"><div class="job-status-rail"><span class="job-state ${escapeHtml(job.status)}">${escapeHtml(jobStatusLabel(job.status))}</span></div><div class="job-body"><div class="job-head"><div><strong>${escapeHtml(STAGE_LABELS[job.stage]||job.stage||'Tác vụ xử lý ảnh')}</strong><small>${escapeHtml(job.jobId)}</small></div><time>${job.updatedAt?new Date(job.updatedAt).toLocaleString('vi-VN'):'—'}</time></div><div class="job-progress-row"><div class="job-progress" role="progressbar" aria-valuenow="${progress.percent}" aria-valuemin="0" aria-valuemax="100"><i style="width:${progress.percent}%"></i></div><strong>${progress.percent}%</strong></div>${job.error?`<p class="history-error">${escapeHtml(job.error)}</p>`:''}<div class="job-foot"><small>${[job.sampleId,progress.total?`${progress.current}/${progress.total} mục`:null,job.seed?`seed ${job.seed}`:null].filter(Boolean).map(escapeHtml).join(' · ')||'Chưa có thông tin tiến độ'}</small><div>${job.status==='interrupted'&&job.resumable?`<button class="primary" data-job-action="resume" data-job-id="${escapeHtml(job.jobId)}">Tiếp tục</button>`:''}${active?`<button class="danger" data-job-action="cancel" data-job-id="${escapeHtml(job.jobId)}">Dừng an toàn</button>`:''}</div></div></div></article>`;}).join('')||'<div class="jobs-empty"><span aria-hidden="true">✓</span><strong>Chưa có hoạt động</strong><p>Tác vụ tạo và chỉnh sửa ảnh sẽ xuất hiện tại đây.</p></div>'}</div></section>
       <details class="jobs-maintenance"><summary><span><span class="card-kicker">QUẢN LÝ DỮ LIỆU</span><strong>Checkpoint và tác vụ cũ</strong></span><span aria-hidden="true">⌄</span></summary><div><p>Xóa trạng thái của tác vụ đã hoàn tất hoặc đã hủy. Ảnh và báo cáo vẫn được giữ nguyên.</p><button data-jobs-cleanup>Dọn checkpoint cũ</button></div></details>`;
     window.WorkQueue?.render(root).catch(error=>deps.setMessage(error.message,'error'));
     root.querySelectorAll('.jobs-list .job-card').forEach((card,index)=>{const job=jobs[index];if(['outpaint','text-to-image','enhance','makeup','character'].includes(job.taskType)&&(job.comparison||(job.results||[]).some(item=>item.file||item.image))){const button=document.createElement('button');button.textContent=job.comparison?'Mở bảng so sánh':job.taskType==='character'?'Xem tư thế & biểu cảm':job.taskType==='makeup'?'Xem ảnh trang điểm':job.taskType==='enhance'?'Xem ảnh cải thiện':job.taskType==='text-to-image'?'Xem ảnh đã tạo':'Xem ảnh mở rộng';button.dataset.jobAction='results';button.dataset.jobId=job.jobId;card.querySelector('.job-foot>div').append(button);}});
-    root.querySelector('[data-jobs-refresh]')?.addEventListener('click',()=>loadJobsOverview(true));for(const button of root.querySelectorAll('[data-job-action]'))button.addEventListener('click',()=>runJobAction(button.dataset.jobAction,button.dataset.jobId,button));for(const filter of root.querySelectorAll('[data-job-filter]'))filter.addEventListener('click',()=>{for(const button of root.querySelectorAll('[data-job-filter]')){const selected=button===filter;button.classList.toggle('is-selected',selected);button.setAttribute('aria-pressed',String(selected));}for(const card of root.querySelectorAll('[data-job-group]'))card.hidden=filter.dataset.jobFilter!=='all'&&card.dataset.jobGroup!==filter.dataset.jobFilter;});root.querySelector('[data-jobs-cleanup]')?.addEventListener('click',async()=>{await deps.cleanupOldJobs();await loadJobsOverview();});
-  }catch(error){delete root.dataset.jobsSignature;root.innerHTML=`<section class="jobs-live error"><div><span class="live-dot"></span><div><strong>Không thể tải tác vụ</strong><small>${escapeHtml(readableRequestError(error))}</small></div></div><button data-jobs-refresh>Thử lại</button></section>`;root.querySelector('[data-jobs-refresh]')?.addEventListener('click',()=>loadJobsOverview(true));}
+    root.querySelector('[data-jobs-refresh]')?.addEventListener('click',()=>loadJobsOverview(true));for(const button of root.querySelectorAll('[data-job-action]'))button.addEventListener('click',()=>runJobAction(button.dataset.jobAction,button.dataset.jobId,button));
+    bindHistory(root,jobs);
+    if(expanded)root.querySelector('.jobs-maintenance').open=true;
+    if(selection){
+      const input=root.querySelector('[data-history-search]');
+      input.focus({preventScroll:true});
+      input.setSelectionRange(...selection);
+    }
+    root.querySelector('[data-jobs-cleanup]')?.addEventListener('click',async()=>{await deps.cleanupOldJobs();await loadJobsOverview();});
+  }catch(error){if(request!==jobsRequest)return;delete root.dataset.jobsSignature;root.innerHTML=`<section class="jobs-live error"><div><span class="live-dot"></span><div><strong>Không thể tải tác vụ</strong><small>${escapeHtml(readableRequestError(error))}</small></div></div><button data-jobs-refresh>Thử lại</button></section>`;root.querySelector('[data-jobs-refresh]')?.addEventListener('click',()=>loadJobsOverview(true));}
 }
 
 function startJobsLiveUpdates(){clearInterval(jobsRefreshTimer);loadJobsOverview();jobsRefreshTimer=setInterval(()=>{if(!deps.$('hubView').hidden&&deps.$('jobsOverview'))loadJobsOverview();},3000);}
