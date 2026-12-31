@@ -39,6 +39,11 @@ yêu cầu. `GET /api/tasks/<jobId>` đọc trạng thái;
 `POST /api/tasks/<jobId>/cancel` hủy tại điểm an toàn. Các API tạo ảnh cũ vẫn chờ
 kết quả như trước, nhưng công việc đã được giao cho dịch vụ nền.
 
+`GET /api/jobs` chỉ trả bản tóm tắt của mọi tác vụ, không kèm `response`,
+`promptHistory`, `events` hay ảnh nhúng. Màn hình cần bản ghi đầy đủ thì đọc riêng tác
+vụ đó. Kết quả mới lưu đường dẫn ảnh thay cho dữ liệu base64; bản ghi cũ còn ảnh nhúng
+vẫn đọc được và không bị sửa.
+
 Mã tác vụ và dấu kiểm nội dung ngăn một yêu cầu bị gửi hai lần. Gửi lại cùng mã với
 nội dung khác bị từ chối. Kết quả được ghi trước khi trả HTTP, vì vậy đóng trang hoặc
 mất kết nối không làm mất kết quả đã hoàn tất. Nếu chưa xác định được AI có nhận

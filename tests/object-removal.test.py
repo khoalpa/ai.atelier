@@ -199,7 +199,7 @@ with tempfile.TemporaryDirectory() as folder:
               prompt_trace_context=SimpleNamespace(get=lambda:trace), prompt_history=lambda:[],
               semantic_inpaint_residual_check=lambda *a:positive, traced_pipeline_call=pipeline,
               build_inpaint_negative_prompt=lambda *a:'unused', prompt_text=lambda _: ' MUST NOT BE APPENDED',
-              encode_image=lambda image:'image')
+              output_url=__import__('services.ai.imaging.segmentation',fromlist=['output_url']).output_url)
     exec(compile(ast.Module(body=nodes,type_ignores=[]), '<inpaint>', 'exec'), ns)
     request = dict(sampleId='source', editableMask='one', fillMode='background', removalTarget='custom',
                    objectLabel='cup', count=1, steps=12, strength=.55, guidance=30, maxSide=512,
@@ -222,7 +222,12 @@ with tempfile.TemporaryDirectory() as folder:
         ns['semantic_inpaint_residual_check'] = lambda *a:unknown
         output = ns['inpaint']({**request, 'editableMask':'two',
                                  'garmentStructure':dict(enabled=True, preview=True)})
-        assert output['structurePreview']
+        run = root/output['directory']
+        assert output['structurePreview'] == f'/outputs/{run.name}/preview.png' and (run/'preview.png').is_file()
+        for item in output['results']:
+            assert item['image'] == f"/outputs/{run.name}/result_seed_{item['seed']}.png"
+            assert Image.open(root/item['file']).size == (3200, 2400)
+        assert 'base64' not in json.dumps(output, default=str)
         assert output['results'][0]['removalCheck']['garmentStructure']['level'] == 'balanced'
         assert output['regionCount'] == 2 and len(calls) == 2
         assert output['attemptedVariants'] == 1, 'Unverified is not a reason to spend a retry'
@@ -249,6 +254,22 @@ with tempfile.TemporaryDirectory() as folder:
         output=ns['inpaint']({**request,'maxSide':768,'adaptiveMemory':True,'autoRetry':False})
         assert attempted_sizes==[768,512] and output['effectiveSettings']['memoryFallbacks'][0]['resolution']==512
         ns['traced_pipeline_call']=pipeline
+        # A checkpoint saved by an older version has no file or image address.
+        from services.ai.runtime import metadata as records
+        ns['persist_job_request']=lambda *a:root/'again.request.json'
+        ns['semantic_inpaint_residual_check']=lambda *a:unknown
+        first=ns['inpaint']({**request,'jobId':'again','count':2})
+        checkpoint=records.read(root/'again.checkpoint.json')
+        del checkpoint['entries'][1:]
+        for entry in checkpoint['entries']: entry['result'].pop('file')
+        assert 'base64' not in json.dumps(checkpoint)
+        records.write(root/'again.checkpoint.json',checkpoint)
+        calls.clear()
+        resumed=ns['inpaint']({**request,'jobId':'again','count':2,'resume':True})
+        assert len(calls)==1, 'Only the missing variant is generated'
+        assert resumed['directory']==first['directory']
+        assert [(i['file'],i['image']) for i in resumed['results']]==[(i['file'],i['image']) for i in first['results']]
+        ns['persist_job_request']=lambda *a:None
         calls.clear()
         def cancel_after_first_region(_):
             if calls: raise RuntimeError('cancelled-between-regions')

@@ -62,10 +62,11 @@ def load_persisted_jobs():
         try:
             state = metadata.read(path)
             job_id = str(state.pop("jobId"))
+            jobs[job_id] = state
+            # Finished records stay as saved; rewriting them would copy the whole history on every start.
             if state.get("status") in ("running", "cancelling"):
                 state.update(status="interrupted", resumable=bool(state.get("requestFile")), stage="restart-required")
-            jobs[job_id] = state
-            metadata.write(path, {"jobId": job_id, **state})
+                metadata.write(path, {"jobId": job_id, **state})
         except Exception:
             continue
 

@@ -32,7 +32,7 @@ const server = http.createServer((req, res) => {
 });
 deps.server=server;
 server.listen(deps.PORT, deps.HOST, () => {
-  if(process.env.ATELIER_DISABLE_BACKGROUND!=='1')queueRunner.start();
+  if(process.env.ATELIER_DISABLE_BACKGROUND!=='1'){queueRunner.start();deps.warmJobs().catch(error=>console.error('[jobs]',error.message));}
   try { if(process.env.ATELIER_DISABLE_BACKGROUND!=='1')qualityService.start(); } catch(error) { console.error('[quality]',error.message); }
   console.log(`AI Image Mask POC đang chạy tại http://${deps.HOST}:${deps.PORT}`);
   console.log('Chế độ offline: không có kết nối mạng bên ngoài.');

@@ -9,7 +9,7 @@ import numpy as np
 import time
 import torch
 from services.ai.imaging.blending import adaptive_inpaint_context_padding, adaptive_local_edge_blend, adaptive_object_removal_feather, clean_object_removal_mask, detect_core_structural_artifacts, effective_step_policy, generative_core_structural_refine, prepare_dual_inpaint_masks, refine_background_structure, texture_preserving_core_recovery
-from services.ai.imaging.segmentation import decode_image, decode_mask, detect_regions, encode_image, safe_sample
+from services.ai.imaging.segmentation import decode_image, decode_mask, detect_regions, encode_image, output_url, safe_sample
 from services.ai.models.pipelines import _detector, detect_inpaint_architecture, inpaint_model_entry, load_inpaint_pipe, release_inpaint
 from services.ai.models import state as model_state
 from services.ai.runtime.configuration import INPAINT_MODEL, OUTPUTS, ROOT, YOLO_WORLD_ROOT, device
@@ -432,8 +432,7 @@ def inpaint(body: dict) -> dict:
                 try:
                     if hashlib.sha256(output.read_bytes()).hexdigest() != entry['digest']:
                         break
-                    with Image.open(output) as previous:
-                        results.append({**entry['result'], 'image': encode_image(previous)})
+                    results.append({**entry['result'], 'file': str(output.relative_to(ROOT)), 'image': output_url(run_dir, output.name)})
                     entries.append(entry)
                 except (OSError, ValueError, KeyError):
                     break
@@ -701,7 +700,7 @@ def inpaint(body: dict) -> dict:
         edge_artifacts.save(run_dir / f"edge_artifacts_seed_{run_seed}.png")
         texture_core.save(run_dir / f"texture_core_seed_{run_seed}.png")
         structural_mask.save(run_dir / f"structural_artifacts_seed_{run_seed}.png")
-        results.append({"seed": run_seed, "image": encode_image(composited), "outsideMaskMAE": outside_mae, "removalCheck": removal_check, "autoRetry": retrying, "retryPlan": retry_plan, "effectiveStrength": attempt_strength, "timings": {"inferenceSeconds": inference_seconds, "semanticBeforeSeconds": semantic_before_seconds, "semanticAfterSeconds": semantic_after_seconds}, "negativePromptApplied": bool(profile.get("supportsNegativePrompt", architecture != "flux")), "edgeBlend": edge_metrics, "textureRecovery": texture_metrics, "textureBaseline": str((run_dir / texture_baseline_name).relative_to(ROOT)), "structuralRefine": structural_metrics, "structuralBaseline": str((run_dir / structural_baseline_name).relative_to(ROOT))})
+        results.append({"seed": run_seed, "file": str((run_dir / output_name).relative_to(ROOT)), "image": output_url(run_dir, output_name), "outsideMaskMAE": outside_mae, "removalCheck": removal_check, "autoRetry": retrying, "retryPlan": retry_plan, "effectiveStrength": attempt_strength, "timings": {"inferenceSeconds": inference_seconds, "semanticBeforeSeconds": semantic_before_seconds, "semanticAfterSeconds": semantic_after_seconds}, "negativePromptApplied": bool(profile.get("supportsNegativePrompt", architecture != "flux")), "edgeBlend": edge_metrics, "textureRecovery": texture_metrics, "textureBaseline": str((run_dir / texture_baseline_name).relative_to(ROOT)), "structuralRefine": structural_metrics, "structuralBaseline": str((run_dir / structural_baseline_name).relative_to(ROOT))})
         summary = {"kind":"inpaint", "sampleId":str(body.get("sampleId")), "seed":run_seed, "file":str((run_dir / output_name).relative_to(ROOT)), "outsideMaskMAE":round(outside_mae,6), "removalCheck":removal_check, "edgePixels":int(edge_metrics.get("edgePixels",0) or 0)}
         if checkpoint:
             entries.append(dict(steps=effective_steps, summary=summary,
@@ -748,12 +747,14 @@ def inpaint(body: dict) -> dict:
                       "plans": [{"seed": item["seed"], **item.get("retryPlan", {})} for item in results]},
     }
     (run_dir / "metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+    if structure_preview:
+        structure_preview.save(run_dir / "preview.png")
     passed_count = sum(1 for item in results if item["removalCheck"]["accepted"])
     # Keep the requested model even when no candidate passes validation.
     duration_seconds = round(time.perf_counter() - started_at, 3)
     peak_vram_mb = round(torch.cuda.max_memory_allocated() / (1024 * 1024), 1) if gpu_available else 0.0
     update_job(job_id, status="completed", stage="done", currentVariant=attempted_variants, totalVariants=attempted_variants, completedSteps=completed_work, totalWorkSteps=completed_work, durationSeconds=duration_seconds, peakVramMb=peak_vram_mb, directory=str(run_dir.relative_to(ROOT)), _event={"type":"job.completed", "message":f"Đã tạo {count} phương án; {passed_count}/{count} vượt kiểm tra nhận diện; cần xem lại chất lượng nền. {duration_seconds:.1f} giây"})
-    return {"ok": True, "selectedSeed":results[0]["seed"], "structurePreview": encode_image(structure_preview) if structure_preview else None, "promptHistory": prompt_history(), "results": results, "width": source.width, "height": source.height, "device": "cpu" if cpu else device, "directory": str(run_dir.relative_to(ROOT)), "modelId": selected_model_id or None, "modelName": selected_entry.get("name") if selected_entry else "Default", "loras": lora_metadata, "stepPolicy": step_policy, "removalTarget": removal_target, "fillMode": fill_mode, "removalPassed": passed_count, "attemptedVariants": attempted_variants, "regionCount": len(region_inputs), "effectiveSettings": settings}
+    return {"ok": True, "selectedSeed":results[0]["seed"], "structurePreview": output_url(run_dir, "preview.png") if structure_preview else None, "promptHistory": prompt_history(), "results": results, "width": source.width, "height": source.height, "device": "cpu" if cpu else device, "directory": str(run_dir.relative_to(ROOT)), "modelId": selected_model_id or None, "modelName": selected_entry.get("name") if selected_entry else "Default", "loras": lora_metadata, "stepPolicy": step_policy, "removalTarget": removal_target, "fillMode": fill_mode, "removalPassed": passed_count, "attemptedVariants": attempted_variants, "regionCount": len(region_inputs), "effectiveSettings": settings}
 
 
 def adetailer_request(body: dict) -> dict:

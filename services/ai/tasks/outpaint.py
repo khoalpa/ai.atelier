@@ -9,7 +9,7 @@ import json
 import numpy as np
 import time
 import torch
-from services.ai.imaging.segmentation import automatic_protected_detail_mask, decode_mask, detect_people_pose, encode_image, safe_sample
+from services.ai.imaging.segmentation import automatic_protected_detail_mask, decode_mask, detect_people_pose, output_url, safe_sample
 from services.ai.models.pipelines import birefnet_mask, detect_inpaint_architecture, inpaint_model_entry, load_inpaint_pipe, load_predictor, release_inpaint
 from services.ai.models import state as model_state
 from services.ai.runtime.configuration import INPAINT_MODEL, OUTPUTS, ROOT, device
@@ -529,7 +529,7 @@ def outpaint(body: dict) -> dict:
                          sourceEnhanced=source_enhance,materialRefined=material_refine,
                          diagnostics={'overview':overview_metrics,'seamRepaired':repaired_metrics,
                                       'final':seam_metrics(source,result,geometry,variant_protected,seam_editable if seam else None)})
-            results.append({**saved, "image":encode_image(result)})
+            results.append({**saved, "image":output_url(run_dir, filename)})
             completed_work+=variant_steps
             metadata["results"].append(saved)
             metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")

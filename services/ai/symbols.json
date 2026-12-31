@@ -94,6 +94,7 @@
   "safe_sample": "services.ai.imaging.segmentation",
   "encode_mask": "services.ai.imaging.segmentation",
   "encode_image": "services.ai.imaging.segmentation",
+  "output_url": "services.ai.imaging.segmentation",
   "decode_mask": "services.ai.imaging.segmentation",
   "decode_image": "services.ai.imaging.segmentation",
   "_box_iou": "services.ai.imaging.segmentation",

@@ -928,10 +928,10 @@ function showGenerationResult(state){
   if(state.taskType==='text-to-image'){deps.activateAppView('create');deps.setStudioMode('chroma');}else deps.activateAppView('create');
   if(state.taskType==='text-to-image'){window.NewImage?.restore(state);deps.$('chromaGallery').scrollIntoView({behavior:'smooth',block:'center'});}
   else {
-    const results=(state.results||[]).filter(item=>item.file);
+    const results=(state.results||[]).filter(item=>item.image||item.file).map(item=>({seed:item.seed,url:item.image||deps.outputUrl(item.file)}));
     if(state.status!=='completed'||!deps.$('resultsGrid').children.length){
       if(!results.length)return deps.setMessage('Tác vụ chưa có ảnh kết quả được lưu.','error');
-      deps.$('resultsGrid').innerHTML=results.map(item=>`<article class="result-card"><img src="${deps.escapeHtml(deps.outputUrl(item.file))}" alt="Kết quả seed ${deps.escapeHtml(item.seed??'')}"><p>Seed ${deps.escapeHtml(item.seed??'—')} · Ảnh đã lưu</p><a href="${deps.escapeHtml(deps.outputUrl(item.file))}" download>Tải ảnh</a></article>`).join('');
+      deps.$('resultsGrid').innerHTML=results.map(item=>`<article class="result-card"><img src="${deps.escapeHtml(item.url)}" alt="Kết quả seed ${deps.escapeHtml(item.seed??'')}"><p>Seed ${deps.escapeHtml(item.seed??'—')} · Ảnh đã lưu</p><a href="${deps.escapeHtml(item.url)}" download>Tải ảnh</a></article>`).join('');
       deps.$('comparePanel').hidden=true;
     }else if(deps.$('studioResultsFilmstrip').children.length){
       deps.$('studioResultsTray').hidden=false;
@@ -1970,8 +1970,9 @@ function updateProgressVisibility(){
 }
 
 function resultImageUrl(item) {
-  const url = deps.outputUrl(item.file);
-  if (item.updatedAt == null) return url;
+  // Try-on names its file without the folder; older records embed the image instead.
+  const url = item.image || deps.outputUrl(item.file);
+  if (item.updatedAt == null || url.startsWith('data:')) return url;
   return url + (url.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(item.updatedAt);
 }
 

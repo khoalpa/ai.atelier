@@ -57,6 +57,31 @@ class RuntimeTests(unittest.TestCase):
             self.assertTrue(callable(task_context()[name]),name)
         with self.assertRaises(Exception):task_context().ROOT=Path('elsewhere')
 
+    def test_start_up_keeps_old_records_with_embedded_images_untouched(self):
+        with tempfile.TemporaryDirectory(prefix='atelier-history-') as folder:
+            directory=Path(folder)/'workspace/jobs'
+            old={'jobId':'old','status':'completed','response':{'ok':True,'results':[{'seed':1,'image':'data:image/png;base64,AAAA'}]}}
+            metadata.write(directory/'old.json',old)
+            metadata.write(directory/'cut.json',{'jobId':'cut','status':'running','requestFile':'cut.request.json'})
+            written=[]
+            def write(file,value):
+                written.append(Path(file).name)
+                metadata.write(file,value)
+            with patch.object(jobs,'JOBS_DIR',directory),patch.object(jobs,'jobs',{}),patch.object(jobs,'metadata',types.SimpleNamespace(files=metadata.files,read=metadata.read,write=write)):
+                jobs.load_persisted_jobs()
+                self.assertEqual(written,['cut.json'])
+                self.assertEqual(jobs.jobs['cut']['status'],'interrupted')
+                self.assertTrue(metadata.read(directory/'cut.json')['resumable'])
+                self.assertEqual(jobs.jobs['old']['response'],old['response'])
+                journal=ExecutionJournal(ROOT,directory,jobs.update_job,jobs.ensure_job_active,'test-revision')
+                self.assertEqual(journal.begin('/inpaint',{'jobId':'old'}),old['response'])
+            self.assertEqual(metadata.read(directory/'old.json'),old)
+
+    def test_result_address_survives_unusual_sample_names(self):
+        from services.ai.imaging.segmentation import output_url
+        self.assertEqual(output_url(Path('x/outputs/inpaint_a_1'),'result_seed_2.png'),'/outputs/inpaint_a_1/result_seed_2.png')
+        self.assertEqual(output_url(Path('x/outputs/inpaint_a #1%'),'r.png'),'/outputs/inpaint_a%20%231%25/r.png')
+
     def test_durable_http_replay_rejects_conflicts_without_damaging_completed_job(self):
         with tempfile.TemporaryDirectory(prefix='atelier-journal-') as folder:
             directory=Path(folder)/'workspace/jobs'

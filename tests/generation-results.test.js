@@ -14,6 +14,11 @@ assert(nodes.resultsDialog.open);
 assert(nodes.resultsGrid.innerHTML.includes('/outputs/partial.png'));
 assert(nodes.resultsGrid.innerHTML.includes('Seed 0'));
 assert(nodes.comparePanel.hidden);
+// Try-on names its file without the folder, and older records embed the image itself.
+context.showGenerationResult({taskType:'tryon',status:'completed',results:[{seed:1,file:'result_seed_1.png',image:'/outputs/tryon_a/result_seed_1.png'}]});
+assert(nodes.resultsGrid.innerHTML.includes('src="/outputs/tryon_a/result_seed_1.png"'));
+context.showGenerationResult({taskType:'inpaint',status:'completed',results:[{seed:2,image:'data:image/png;base64,AAAA'}]});
+assert(nodes.resultsGrid.innerHTML.includes('src="data:image/png;base64,AAAA"'));
 nodes.resultsGrid.children=[{}];nodes.studioResultsFilmstrip.children=[{}];
 context.showGenerationResult({taskType:'inpaint',status:'completed',results:[{file:'result.png'}]});
 assert.equal(nodes.studioResultsTray.hidden,false);

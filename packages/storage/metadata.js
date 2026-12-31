@@ -27,6 +27,13 @@ function read(file,fallback){
  if(c){const row=c.db.prepare('SELECT data FROM documents WHERE key=?').get(c.key);return row?JSON.parse(row.data):fallback;}
  try{return JSON.parse(fs.readFileSync(file,'utf8'));}catch(e){if(e.code==='ENOENT')return fallback;throw e;}
 }
+// Reads a record without some top-level fields. SQLite drops them before the text reaches this process.
+function readWithout(file,fields,fallback){
+ const c=connection(file);
+ if(c){const row=c.db.prepare(`SELECT json_remove(data${',?'.repeat(fields.length)}) AS data FROM documents WHERE key=?`).get(...fields.map(field=>'$.'+field),c.key);return row?JSON.parse(row.data):fallback;}
+ const value=read(file,null);
+ return value===null?fallback:Object.fromEntries(Object.entries(value).filter(([key])=>!fields.includes(key)));
+}
 function write(file,value){
  const c=connection(file),data=JSON.stringify(value);
  if(c){put(c.db,c.key,data);return;}
@@ -43,11 +50,23 @@ function update(file,fn,fallback){
  const c=connection(file);if(!c){const value=fn(read(file,fallback));write(file,value);return value;}
  c.db.exec('BEGIN IMMEDIATE');try{const value=fn(read(file,fallback));put(c.db,c.key,JSON.stringify(value));c.db.exec('COMMIT');return value;}catch(e){c.db.exec('ROLLBACK');throw e;}
 }
-function entries(directory){
+function folder(directory){
  const probe=connection(path.join(directory,/[/\\]manual[/\\]versions[/\\]/.test(directory)?'1.json':'00000000-0000-0000-0000-000000000000.json'));
- if(!probe)return fs.existsSync(directory)?fs.readdirSync(directory):[];
- const prefix=probe.key.slice(0,probe.key.lastIndexOf('/')+1);
- return probe.db.prepare('SELECT key FROM documents WHERE substr(key,1,?)=? ORDER BY key').all(prefix.length,prefix).map(r=>r.key.slice(prefix.length)).filter(n=>!n.includes('/'));
+ return probe&&{db:probe.db,prefix:probe.key.slice(0,probe.key.lastIndexOf('/')+1)};
+}
+// Name, status and last write of each record, without loading any of them.
+// JSON folders keep no such index, so they return null.
+function index(directory){
+ const found=folder(directory);if(!found)return null;
+ const {db,prefix}=found;
+ return db.prepare('SELECT key,status,updated_at AS updatedAt FROM documents WHERE kind=?').all(prefix.split('/')[0])
+  .filter(row=>row.key.startsWith(prefix)).map(row=>({name:row.key.slice(prefix.length),status:row.status,updatedAt:row.updatedAt}));
+}
+function entries(directory){
+ const found=folder(directory);
+ if(!found)return fs.existsSync(directory)?fs.readdirSync(directory):[];
+ const {db,prefix}=found;
+ return db.prepare('SELECT key FROM documents WHERE substr(key,1,?)=? ORDER BY key').all(prefix.length,prefix).map(r=>r.key.slice(prefix.length)).filter(n=>!n.includes('/'));
 }
 function exists(file){const c=connection(file);return c?!!c.db.prepare('SELECT 1 FROM documents WHERE key=?').get(c.key):fs.existsSync(file);}
 function remove(file){const c=connection(file);if(c)c.db.prepare('DELETE FROM documents WHERE key=?').run(c.key);else if(fs.existsSync(file))fs.unlinkSync(file);}
@@ -106,5 +125,5 @@ function exportLegacy(home){
  db.prepare("UPDATE metadata SET value='0' WHERE key='active'").run();close(home);
  return {exported:rows.length,active:false};
 }
-module.exports={supported,locate,connection,read,write,update,batchWrite,entries,exists,remove,removeKeys,migrate,status,snapshot,exportLegacy,close,open};
+module.exports={supported,locate,connection,read,readWithout,index,write,update,batchWrite,entries,exists,remove,removeKeys,migrate,status,snapshot,exportLegacy,close,open};
 process.once('exit',()=>close());

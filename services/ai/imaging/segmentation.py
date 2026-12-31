@@ -2,6 +2,7 @@
 from PIL import Image, ImageFilter, ImageOps
 from pathlib import Path
 from functools import lru_cache
+from urllib.parse import quote
 import base64
 import cv2
 import io
@@ -96,6 +97,11 @@ def encode_image(image: Image.Image) -> str:
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
     return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+def output_url(folder: Path, name: str) -> str:
+    """Address of an image saved in a run folder. Results carry this instead of the image itself."""
+    return "/outputs/" + quote(f"{folder.name}/{name}")
 
 
 def decode_mask(value: str, size: tuple[int, int]) -> Image.Image:

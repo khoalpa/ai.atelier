@@ -51,7 +51,7 @@ try:
     (OUT / 'response.json').write_text(json.dumps(result), encoding='utf-8')
     variants = result.get('results', [])
     board = Image.new('RGB', (512 * 3, 800 * 2), 'white')
-    for i, (label, im) in enumerate([('Ground truth', clean), ('Occluded input', source)] + [(f'Variant {i+1}', Image.open(io.BytesIO(base64.b64decode(v['image'].split(',')[-1]))).convert('RGB')) for i, v in enumerate(variants)]):
+    for i, (label, im) in enumerate([('Ground truth', clean), ('Occluded input', source)] + [(f'Variant {i+1}', Image.open(ROOT / v['file']).convert('RGB')) for i, v in enumerate(variants)]):
         x, y = (i % 3) * 512, (i // 3) * 800
         board.paste(im.resize(size), (x, y + 28))
         ImageDraw.Draw(board).text((x + 12, y + 8), label, fill='black')

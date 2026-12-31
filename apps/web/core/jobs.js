@@ -119,8 +119,9 @@ function updateProgressVisibility(){
 }
 
 function resultImageUrl(item) {
-  const url = deps.outputUrl(item.file);
-  if (item.updatedAt == null) return url;
+  // Try-on names its file without the folder; older records embed the image instead.
+  const url = item.image || deps.outputUrl(item.file);
+  if (item.updatedAt == null || url.startsWith('data:')) return url;
   return url + (url.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(item.updatedAt);
 }
 

@@ -260,13 +260,14 @@ def run(body: dict, env: dict) -> dict:
     }
     result = inpaint(request)
     source_points = plan["people"][plan["personId"]]["keypoints"]
+    output_dir = Path(env["ROOT"]) / str(result.get("directory") or "")
     for item in result.get("results", []):
-        image = Image.open(io.BytesIO(base64.b64decode(item["image"].split(",", 1)[1]))).convert("RGB")
+        with Image.open(output_dir / f"result_seed_{item['seed']}.png") as saved:
+            image = saved.convert("RGB")
         item["anatomyReview"] = _review(image, env, plan["personId"], source_points, spec, mode)
         item["bodyPart"] = part
         item["bodyPartLabel"] = spec["label"]
     reviews = [{"seed": item.get("seed"), **item.get("anatomyReview", {})} for item in result.get("results", [])]
-    output_dir = Path(env["ROOT"]) / str(result.get("directory") or "")
     if output_dir.is_dir():
         (output_dir / "anatomy_review.json").write_text(json.dumps({
             "schemaVersion": 1, "bodyPart": part, "bodyPartLabel": spec["label"], "personId": plan["personId"],
