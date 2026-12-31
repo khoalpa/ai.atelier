@@ -6,7 +6,18 @@ const { atomic, read } = require('./asset-catalog');
 const { locked, alive } = require('../../../packages/runtime/process-lock');
 const metadata = require('../../../packages/storage/metadata');
 const contracts = require('../../../packages/contracts/jobs');
+const { createSummaries, rows } = require('./record-summaries');
 const ID = /^[a-f0-9-]{36}$/;
+const isQueue = (name) => /^[a-f0-9-]{36}\.json$/.test(name);
+// The list keeps the plain values of a result, such as its download address and duration.
+// Images, prompts and per-image details stay in the full record that get() returns.
+const plainValues = (result) =>
+  result &&
+  Object.fromEntries(
+    Object.entries(result).filter(([, value]) =>
+      typeof value === 'string' ? !value.startsWith('data:') : typeof value !== 'object',
+    ),
+  );
 function createQueueStore(root) {
   const directory = path.join(root, 'workspace/work-queue');
   let tail = Promise.resolve();
@@ -21,21 +32,29 @@ function createQueueStore(root) {
     if (!q) throw Error('Không tìm thấy hàng đợi.');
     return q;
   }
-  async function list() {
-    await fs.mkdir(directory, { recursive: true });
-    const result = [];
-    for (const name of metadata.entries(directory)) {
-      if (!/^[a-f0-9-]{36}\.json$/.test(name)) continue;
-      const q = await read(path.join(directory, name));
-      result.push({
+  const summaries = createSummaries((file) => {
+    const q = metadata.read(file, null);
+    return (
+      q && {
         ...q,
         owner: undefined,
-        items: q.items.map(({ payload, ...i }) => i),
+        items: q.items.map(({ payload, ...i }) => ({ ...i, result: plainValues(i.result) })),
+      }
+    );
+  });
+  async function list() {
+    await fs.mkdir(directory, { recursive: true });
+    return rows(directory)
+      .filter((row) => isQueue(row.name))
+      .map((row) => summaries.get(directory, row))
+      .filter(Boolean)
+      .map((q) => ({
+        ...q,
         status: q.status === 'running' && q.leaseUntil < Date.now() ? 'interrupted' : q.status,
-      });
-    }
-    return result.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      }))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
+  const warm = () => summaries.warm(directory, isQueue);
   // Internal scheduler reads only active queues and, for ETA, recent samples.
   async function schedulingRows(history = false) {
     const db = metadata.open(path.dirname(directory));
@@ -270,6 +289,6 @@ function createQueueStore(root) {
       return q;
     });
   }
-  return { get, list, action, schedulingRows };
+  return { get, list, warm, action, schedulingRows };
 }
 module.exports = { createQueueStore };

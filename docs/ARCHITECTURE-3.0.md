@@ -42,7 +42,8 @@ kết quả như trước, nhưng công việc đã được giao cho dịch v�
 `GET /api/jobs` chỉ trả bản tóm tắt của mọi tác vụ, không kèm `response`,
 `promptHistory`, `events` hay ảnh nhúng. Màn hình cần bản ghi đầy đủ thì đọc riêng tác
 vụ đó. Kết quả mới lưu đường dẫn ảnh thay cho dữ liệu base64; bản ghi cũ còn ảnh nhúng
-vẫn đọc được và không bị sửa.
+vẫn đọc được và không bị sửa. `GET /api/work-queue` cũng chỉ trả trạng thái từng mục, link
+tải và thời gian xử lý; `GET /api/work-queue?id=<id>` trả một hàng đợi đầy đủ.
 
 Mã tác vụ và dấu kiểm nội dung ngăn một yêu cầu bị gửi hai lần. Gửi lại cùng mã với
 nội dung khác bị từ chối. Kết quả được ghi trước khi trả HTTP, vì vậy đóng trang hoặc

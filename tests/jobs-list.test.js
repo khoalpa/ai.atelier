@@ -55,6 +55,30 @@ async function finishedQueue(store, jobId, kind, result) {
   });
   await store.action({ action: 'finish', id: queue.id, owner });
   assert.equal(queue.id, queueId(jobId));
+  return queue.id;
+}
+// A record is kept in memory only after the millisecond of its last write has passed.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+async function overHttp(deps, route, check) {
+  const { handleRequest } = require('../apps/local-api/services/routes')({
+    path, fs, HOST: '127.0.0.1', PORT: 80, ROOT: path.resolve(__dirname, '..'), PROMPTS_FILE: '',
+    taskRoutes: async () => false,
+    send: (res, status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(body); },
+    ...deps,
+  });
+  const server = http.createServer((req, res) =>
+    handleRequest(req, res).catch((error) => { res.writeHead(500); res.end(error.stack); }));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}${route}`);
+    const text = await response.text();
+    assert.equal(response.status, 200, text);
+    check(JSON.parse(text), text.length);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
 }
 
 for (const sqlite of [true, false]) {
@@ -81,7 +105,7 @@ for (const sqlite of [true, false]) {
     fixture(sqlite, async ({ jobs, store, file }) => {
       metadata.write(file('live'), { jobId: 'live', status: 'running', completedSteps: 1 });
       assert.equal(jobs.listJobs()[0].completedSteps, 1);
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      await settle();
       metadata.write(file('live'), { jobId: 'live', status: 'running', completedSteps: 2, response: oldResponse });
       assert.equal(jobs.listJobs()[0].completedSteps, 2);
       const queue = await store.action({
@@ -94,12 +118,57 @@ for (const sqlite of [true, false]) {
       assert.equal(jobs.listJobs().length, 1, 'only the queue remains');
       assert.equal(jobs.listJobs()[0].queueId, queue.id);
     }));
+
+  test(`${storage}: the queue list keeps progress and downloads but no embedded image`, () =>
+    fixture(sqlite, async ({ store }) => {
+      const id = await finishedQueue(store, 'old-inpaint', 'inpaint', {
+        ...oldResponse, structurePreview: IMAGE, promptHistory: [{ prompt: 'x' }],
+        url: '/outputs/a.png', filename: 'a.png', totalSeconds: 12,
+      });
+      const [queue] = await store.list();
+      assert(JSON.stringify(queue).length < 1000);
+      assert.equal(queue.id, id);
+      assert.equal(queue.status, 'completed');
+      assert.equal(queue.owner, undefined);
+      assert.equal(queue.items[0].status, 'completed');
+      assert.equal(queue.items[0].payload, undefined);
+      assert.deepEqual(queue.items[0].result, {
+        ok: true, directory: oldResponse.directory, url: '/outputs/a.png', filename: 'a.png', totalSeconds: 12,
+      });
+      const full = await store.get(id);
+      assert.equal(full.items[0].result.results[0].image, IMAGE, 'the saved record stays whole');
+      assert.deepEqual(full.items[0].payload, { jobId: 'old-inpaint' });
+    }));
+
+  test(`${storage}: the queue list follows later changes`, () =>
+    fixture(sqlite, async ({ root, store }) => {
+      const owner = '11111111-1111-1111-1111-111111111111';
+      const { id, items } = await store.action({
+        action: 'create', kind: 'export', items: [{ name: 'A', payload: {} }, { name: 'B', payload: {} }],
+      });
+      await store.action({ action: 'claim', id, owner });
+      const states = async () => {
+        await settle();
+        const [queue] = await store.list();
+        return [queue.status, ...queue.items.map((item) => item.status)];
+      };
+      assert.deepEqual(await states(), ['running', 'pending', 'pending']);
+      await store.action({ action: 'item', id, owner, itemId: items[0].id, status: 'completed', result: { url: '/a' } });
+      assert.deepEqual(await states(), ['running', 'completed', 'pending']);
+      await store.action({ action: 'item', id, owner, itemId: items[1].id, status: 'failed', error: 'x' });
+      await store.action({ action: 'finish', id, owner });
+      assert.deepEqual(await states(), ['paused', 'completed', 'failed']);
+      assert.equal((await store.list())[0].items[1].error, 'x');
+      metadata.remove(path.join(root, 'workspace/work-queue', id + '.json'));
+      assert.deepEqual(await store.list(), []);
+    }));
 }
 
 test('unchanged records are not read again', () =>
   fixture(true, async ({ jobs, file }) => {
     metadata.write(file('old-inpaint'), oldRecord);
     metadata.write(file('second'), { jobId: 'second', status: 'completed' });
+    await settle();
     await jobs.warmJobs();
     const { readWithout } = metadata;
     let reads = 0;
@@ -112,6 +181,27 @@ test('unchanged records are not read again', () =>
       assert.equal(reads, 1);
     } finally {
       metadata.readWithout = readWithout;
+    }
+  }));
+
+test('unchanged queues are not read again, but an expired lease still shows', () =>
+  fixture(true, async ({ store }) => {
+    await finishedQueue(store, 'old-inpaint', 'inpaint', oldResponse);
+    const live = await store.action({ action: 'create', kind: 'export', items: [{ payload: {} }] });
+    await store.action({ action: 'claim', id: live.id, owner: '11111111-1111-1111-1111-111111111111' });
+    await settle();
+    await store.warm();
+    const { read } = metadata, { now } = Date;
+    metadata.read = () => assert.fail('an unchanged queue was read again');
+    try {
+      const status = async () => (await store.list()).find((queue) => queue.id === live.id).status;
+      assert.equal((await store.list()).length, 2);
+      assert.equal(await status(), 'running');
+      Date.now = () => now() + 60000;
+      assert.equal(await status(), 'interrupted');
+    } finally {
+      metadata.read = read;
+      Date.now = now;
     }
   }));
 
@@ -131,25 +221,19 @@ test('a single job still returns an old record with its embedded image', () =>
     assert.equal(queued.results[0].image, IMAGE);
   }));
 
-test('GET /api/jobs sends the summary over HTTP', () =>
-  fixture(true, async ({ jobs, file }) => {
+test('the job and queue lists are short over HTTP; one queue is sent whole', () =>
+  fixture(true, async ({ jobs, store, file }) => {
     metadata.write(file('old-inpaint'), oldRecord);
-    const deps = {
-      ...jobs, path, fs, HOST: '127.0.0.1', PORT: 80, ROOT: path.resolve(__dirname, '..'), PROMPTS_FILE: '',
-      taskRoutes: async () => false,
-      send: (res, status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(body); },
-    };
-    const { handleRequest } = require('../apps/local-api/services/routes')(deps);
-    const server = http.createServer((req, res) => handleRequest(req, res).catch((error) => deps.send(res, 500, error.stack)));
-    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-    try {
-      const response = await fetch(`http://127.0.0.1:${server.address().port}/api/jobs`);
-      const text = await response.text();
-      assert.equal(response.status, 200, text);
-      assert(text.length < 2000);
-      assert.equal(JSON.parse(text).jobs[0].jobId, 'old-inpaint');
-    } finally {
-      server.closeAllConnections();
-      await new Promise((resolve) => server.close(resolve));
-    }
+    const id = await finishedQueue(store, 'old-inpaint', 'inpaint', oldResponse);
+    const deps = { ...jobs, workQueue: store };
+    await overHttp(deps, '/api/jobs', (body, size) => {
+      assert(size < 2000);
+      assert.equal(body.jobs[0].jobId, 'old-inpaint');
+    });
+    await overHttp(deps, '/api/work-queue', (body, size) => {
+      assert(size < 2000);
+      assert.equal(body.items[0].id, id);
+    });
+    await overHttp(deps, '/api/work-queue?id=' + id, (body) =>
+      assert.equal(body.queue.items[0].result.results[0].image, IMAGE));
   }));

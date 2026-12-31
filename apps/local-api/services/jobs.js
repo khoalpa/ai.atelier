@@ -4,42 +4,27 @@ module.exports = function createJobs(deps) {
 const metadata=require('../../../packages/storage/metadata');
 const {queueId}=require('../task-coordinator');
 const {tasks}=require('../../../packages/contracts/jobs');
+const {createSummaries,rows,withoutImages}=require('../repositories/record-summaries');
 // Only one job at a time needs these; /api/tasks/<jobId> returns the full record.
 const DETAILS=['response','promptHistory','events'];
-// Finished records hold megabytes of images. SQLite dates every write, so each version is read once.
-const summaries=new Map();
 const isJob=name=>name.endsWith('.json')&&!name.endsWith('.request.json')&&!name.endsWith('.checkpoint.json');
-const embedded=value=>typeof value==='string'&&value.startsWith('data:');
-function withoutImages(value){
-  if(Array.isArray(value))return value.filter(item=>!embedded(item)).map(withoutImages);
-  if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).filter(([,item])=>!embedded(item)).map(([key,item])=>[key,withoutImages(item)]));
-  return value;
-}
-function rows(directory){return metadata.index(directory)||metadata.entries(directory).map(name=>({name}));}
-function summary(directory,row,build){
-  const file=deps.path.join(directory,row.name),saved=summaries.get(file);
-  if(row.updatedAt&&saved?.updatedAt===row.updatedAt&&saved.status===row.status)return saved.value;
-  const value=build(file);
-  if(row.updatedAt&&value)summaries.set(file,{updatedAt:row.updatedAt,status:row.status,value});
-  return value;
-}
+const jobs=createSummaries(file=>withoutImages(metadata.readWithout(file,DETAILS,null)));
 function jobSummary(row){
-  try{return summary(deps.JOBS_DIR,row,file=>withoutImages(metadata.readWithout(file,DETAILS,null)));}catch{return null;}
+  try{return jobs.get(deps.JOBS_DIR,row);}catch{return null;}
 }
-function queueSummary(directory,row){
-  return summary(directory,row,file=>{
-    const q=metadata.read(file,null);if(!q)return null;
-    const item=q.requestKey?q.items[0]:null,task=tasks[q.kind];
-    return {requestKey:q.requestKey,status:q.status,job:item&&{jobId:q.requestKey,taskType:task?.taskType||q.kind,status:q.status==='paused'?'interrupted':q.status,stage:item.checkpoint?.submitted?'preparing':'queued',updatedAt:q.updatedAt,createdAt:q.createdAt,results:withoutImages(item.result?.results||[]),resumable:q.status==='paused',resumeMode:task?.resume,queueId:q.id}};
-  });
-}
+// Only queues whose job has no record of its own yet.
+const queues=createSummaries(file=>{
+  const q=metadata.read(file,null);if(!q)return null;
+  const item=q.requestKey?q.items[0]:null,task=tasks[q.kind];
+  return {requestKey:q.requestKey,status:q.status,job:item&&{jobId:q.requestKey,taskType:task?.taskType||q.kind,status:q.status==='paused'?'interrupted':q.status,stage:item.checkpoint?.submitted?'preparing':'queued',updatedAt:q.updatedAt,createdAt:q.createdAt,results:withoutImages(item.result?.results||[]),resumable:q.status==='paused',resumeMode:task?.resume,queueId:q.id}};
+});
 function listJobs() {
   const items=rows(deps.JOBS_DIR).filter(row=>isJob(row.name)).map(jobSummary).filter(Boolean);
   const known=new Map(items.map((item,index)=>[item.jobId,index])),directory=deps.path.join(deps.ROOT,'workspace/work-queue');
   const names=new Map(items.map(item=>[queueId(String(item.jobId))+'.json',item.jobId]));
   for(const row of rows(directory).filter(row=>row.name.endsWith('.json'))){
     // The queue of a listed job repeats its images. Its status alone is enough here.
-    const q=row.status&&names.has(row.name)?{requestKey:names.get(row.name),status:row.status}:queueSummary(directory,row);
+    const q=row.status&&names.has(row.name)?{requestKey:names.get(row.name),status:row.status}:queues.get(directory,row);
     if(!q?.requestKey)continue;
     const position=known.get(q.requestKey);
     if(position===undefined){items.push(q.job);continue;}
@@ -49,13 +34,7 @@ function listJobs() {
   return items.sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
 }
 
-// Reading a long history for the first time takes about a second. Do it in small steps after start-up.
-async function warmJobs(){
-  for(const row of rows(deps.JOBS_DIR).filter(row=>row.updatedAt&&isJob(row.name))){
-    jobSummary(row);
-    await new Promise(resolve=>setImmediate(resolve));
-  }
-}
+async function warmJobs(){await jobs.warm(deps.JOBS_DIR,isJob);}
 
 async function cleanupJobs(req, res) {
   try {
