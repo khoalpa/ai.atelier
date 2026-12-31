@@ -57,7 +57,6 @@ def _inpaint(request):
     described = request.get('processingMode') == 'outfit-description'
     label = ('Mô tả trang phục mới' if described else 'Sửa chi tiết cơ thể' if request.get('processingMode') == 'anatomy-inpaint' else 'Prompt tạo ảnh')
     steps = [(define('main', label, text['prompt'], text['negativePrompt'],
-                     locked=described and request.get('opaqueNavyInsert') is True,
                      supports_negative=bool(profile.get('supportsNegativePrompt', model['architecture'] != 'flux'))), model)]
     if request.get('structuralRefine') is True and request.get('fillMode') != 'background' and supports_generative_structural_refine(model['architecture']):
         from services.ai.imaging.blending import structural_prompt_step
@@ -142,7 +141,7 @@ def prompt_plan(body):
         encoders, error = _encoders(model, prompt, negative)
         steps.append(dict(id=step['id'], label=step['label'], condition=step['condition'], locked=step['locked'],
                           model=model['name'], prompt=prompt, negativePrompt=negative,
-                          editPrompt=prompt if step['locked'] else text, safetyText=clause,
+                          editPrompt=prompt if step['locked'] else text, safetyText=clause or step['guardText'],
                           supportsNegative=step['supportsNegative'], encoders=encoders, tokenError=error,
                           # PowerPaint cuts long text; every other pipeline refuses it before inference.
                           truncates=model['architecture'] == 'powerpaint'))

@@ -19,10 +19,15 @@ VERSION = 1
 TEXT_KEYS = tuple(name + suffix for name in ('prompt', 'negative_prompt') for suffix in ('', '_2', '_3', '_garment'))
 
 
-def define(step_id, label, prompt, negative='', *, condition='', locked=False, supports_negative=True):
-    """Describe one text a task may send. Locked steps are shown but never edited."""
+def define(step_id, label, prompt, negative='', *, condition='', locked=False, supports_negative=True, guard=None, guard_text=''):
+    """Describe one text a task may send.
+
+    Locked steps are shown but never edited. ``guard(prompt, negative)`` returns an
+    edited text with its fixed clauses, or refuses it; ``guard_text`` tells the person.
+    """
     return dict(id=step_id, label=label, condition=condition, locked=locked, prompt=prompt,
-                negativePrompt=negative if supports_negative else '', supportsNegative=supports_negative)
+                negativePrompt=negative if supports_negative else '', supportsNegative=supports_negative,
+                guard=guard, guardText=guard_text)
 
 
 def confirmed_pair(entry):
@@ -84,6 +89,8 @@ def resolve(body, step):
         if (prompt.strip(), negative.strip()) != (step['prompt'].strip(), step['negativePrompt'].strip()):
             raise ValueError(f"Nội dung cố định của bước “{step['label']}” đã khác lúc xác nhận. Hãy xác nhận lại prompt rồi chạy.")
         return step['prompt'], step['negativePrompt']
+    if step['guard'] and (prompt.strip(), negative.strip()) != (step['prompt'].strip(), step['negativePrompt'].strip()):
+        prompt, negative = step['guard'](prompt, negative)
     # The safety sentence is shown separately and cannot be dropped by an edit.
     if _contains(step['prompt'], safety_clause()):
         prompt = with_safety(prompt)

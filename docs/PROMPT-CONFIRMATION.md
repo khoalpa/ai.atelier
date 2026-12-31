@@ -9,8 +9,8 @@ mọi nội dung có thể gửi tới model: prompt, negative prompt, tên mode
 
 | Tác vụ | Bước hiển thị |
 |---|---|
-| Xóa vật thể | Prompt tạo ảnh. **Khôi phục vùng người** dùng nội dung cố định, chỉ xem |
-| Thay trang phục bằng mô tả | Mô tả trang phục mới. Lớp vải xanh navy dùng nội dung cố định, chỉ xem |
+| Xóa vật thể | Prompt tạo ảnh, hoặc nội dung **Khôi phục vùng người** |
+| Thay trang phục bằng mô tả | Mô tả trang phục mới, kể cả lớp vải xanh navy |
 | Thay trang phục theo ảnh, hàng loạt, chạy lại ảnh cần sửa | IDM-VTON: người mặc và ảnh trang phục mẫu. Sửa đường biên trang phục khi bật tinh chỉnh |
 | Sửa chi tiết cơ thể, Tái tạo cơ thể | Prompt theo bộ phận; thêm bước tinh chỉnh cấu trúc khi model hỗ trợ |
 | Sửa khuôn mặt | Sửa khuôn mặt |
@@ -32,6 +32,9 @@ thêm bộ phận mới, hãy đặt ID bằng tiếng Anh; tên hiển thị ti
 - Nội dung đã sửa chỉ dùng cho lần chạy đó. Catalog và ô nhập ban đầu giữ nguyên.
 - Bước có điều kiện ghi rõ khi nào mới chạy.
 - Câu an toàn nội dung hiển thị riêng, không sửa được và luôn được gửi kèm.
+- **Khôi phục vùng người** sửa được cả prompt và negative prompt. Khi nội dung khác bản gốc, dịch vụ AI
+  luôn thêm câu giữ trang phục ở đầu cả hai ô, và từ chối nội dung làm hở hoặc bỏ trang phục
+  (`services/ai/prompting/clothing_guard.py`). PowerPaint chạy không có bộ lọc ảnh nên không bỏ bước này.
 - Khi tự thử lại, hệ thống chỉ đổi seed hoặc dùng bước dự phòng có trong danh sách.
 - Một lô ảnh xác nhận một lần. Chạy tiếp tác vụ bị gián đoạn dùng lại nội dung đã xác nhận.
 - Áp dụng ngay sau khi xem thử không hỏi lại nếu thiết lập và nội dung giữ nguyên; đổi seed không tính là đổi thiết lập.
