@@ -1,6 +1,6 @@
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const promptStore=require('../domain/catalog/prompt-store');
-const ROOT=path.resolve(__dirname,'..');
+const ROOT=path.resolve(__dirname,'../../..');
 const DEFINITIONS=[
   ['prompts','Prompt và cấu hình tạo ảnh','workspace/prompts.json','Tải lại trang để cập nhật các cửa sổ đang mở.'],
   ['config','Cấu hình ứng dụng','workspace/config.json','Thay đổi đường dẫn hoặc cấu hình AI có thể cần khởi động lại dịch vụ AI.'],
@@ -16,7 +16,9 @@ function createStore(root=process.env.ATELIER_JSON_CONFIG_ROOT||ROOT,promptsFile
   const definitions=DEFINITIONS.map(([id,label,relative,note])=>({id,label,relative,note,file:id==='prompts'?promptsFile:path.join(root,relative)}));
   const backupRoot=path.join(root,'workspace/backups/json-config');
   function definition(id){const item=definitions.find(item=>item.id===id);if(!item)throw new Error('Tệp JSON không được hỗ trợ.');return item;}
-  function read(id){const item=definition(id),data=JSON.parse(fs.readFileSync(item.file,'utf8'));return {id,label:item.label,path:item.relative,note:item.note,data,revision:revision(data),backups:backups(id)};}
+  // Only the installer and the model screens create config.json; the rest of the app treats a missing one as empty.
+  const absent=item=>item.id==='config'&&!fs.existsSync(item.file);
+  function read(id){const item=definition(id),data=absent(item)?{}:JSON.parse(fs.readFileSync(item.file,'utf8'));return {id,label:item.label,path:item.relative,note:item.note,data,revision:revision(data),backups:backups(id)};}
   function backups(id){definition(id);const dir=path.join(backupRoot,id);return fs.existsSync(dir)?fs.readdirSync(dir).filter(name=>/^\d+-[a-f0-9-]+\.json$/.test(name)).sort().reverse().map(name=>({id:name,createdAt:new Date(Number(name.split('-')[0])).toISOString()})):[];}
   function safe(value,depth=0){
     if(depth>60)throw new Error('JSON lồng quá sâu.');
@@ -69,7 +71,9 @@ function createStore(root=process.env.ATELIER_JSON_CONFIG_ROOT||ROOT,promptsFile
   }
   function save(id,data,expectedRevision){
     const check=preview(id,data,expectedRevision),item=definition(id);if(!check.changeCount)return {...read(id),saved:false};
-    const dir=path.join(backupRoot,id);fs.mkdirSync(dir,{recursive:true});const backup=Date.now()+'-'+crypto.randomUUID()+'.json';fs.copyFileSync(item.file,path.join(dir,backup));
+    const dir=path.join(backupRoot,id);fs.mkdirSync(dir,{recursive:true});const backup=Date.now()+'-'+crypto.randomUUID()+'.json';
+    if(absent(item)){fs.mkdirSync(path.dirname(item.file),{recursive:true});fs.writeFileSync(path.join(dir,backup),'{}\n');}
+    else fs.copyFileSync(item.file,path.join(dir,backup));
     const temp=item.file+'.'+crypto.randomUUID()+'.tmp';
     try{fs.writeFileSync(temp,JSON.stringify(data,null,2)+'\n',{encoding:'utf8',flag:'wx'});fs.renameSync(temp,item.file);}finally{if(fs.existsSync(temp))fs.unlinkSync(temp);}
     return {...read(id),saved:true,backup};

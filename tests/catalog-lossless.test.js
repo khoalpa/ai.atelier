@@ -1,5 +1,9 @@
+// Check the catalog that ships with the source, not the prompts saved on this machine.
+process.env.ATELIER_PROMPTS_FILE=require('../packages/prompting/seed-catalog').DEFAULT;
 const assert=require('node:assert/strict'),s=require('../apps/local-api/domain/catalog/prompt-store');
 const baseline=require('./fixtures/catalog-lossless-baseline.json'),c=s.readCatalog();
+// 3.3.1 writes the pass-through frame as a template. Both forms send the prompt unchanged.
+baseline.featurePresets['newImage.framing']['as-described']='{prompt}';
 for(const [key,value] of Object.entries(baseline.featurePresets))assert.deepEqual(c.featurePresets[key],value,key);
 for(const [key,value] of Object.entries(baseline.components))assert.equal(c.promptQuality?.baseline?.components?.[key]??c.components[key],value,key);
 const makeup=require('../apps/local-api/domain/catalog/catalog-values').live('featurePresets','makeup.styles');assert(Object.hasOwn(makeup,'natural'));assert.deepEqual(Object.keys(makeup),Object.keys(baseline.featurePresets['makeup.styles']));

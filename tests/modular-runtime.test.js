@@ -4,7 +4,7 @@ test('real modular API starts against an isolated SQLite workspace and executes 
  const source=path.resolve(__dirname,'..'),root=fs.mkdtempSync(path.join(os.tmpdir(),'atelier-api-'));let app;const saved={...process.env};let submissions=0;
  const ai=http.createServer((req,res)=>{let body='';req.on('data',chunk=>body+=chunk);req.on('end',()=>{res.setHeader('Content-Type','application/json');if(req.url==='/enhance'){submissions++;res.end(JSON.stringify({ok:true,results:[{file:'checked.png'}]}));}else res.end(JSON.stringify({ok:true,status:'unknown'}));});});
  try{
-  for(const dir of ['app','apps/local-api','packages','scripts/seed-models.js','scripts/default-models'])fs.cpSync(path.join(source,dir),path.join(root,dir),{recursive:true,filter:file=>fs.statSync(file).isDirectory()||/\.(js|json)$/.test(file)});
+  for(const dir of ['app','apps/local-api','packages','scripts/seed-models.js','scripts/default-models','themes/tokens.json','themes/project.json'])fs.cpSync(path.join(source,dir),path.join(root,dir),{recursive:true,filter:file=>fs.statSync(file).isDirectory()||/\.(js|json)$/.test(file)});
   fs.copyFileSync(path.join(source,'version.json'),path.join(root,'version.json'));
   require(path.join(root,'packages/storage/metadata')).migrate(path.join(root,'workspace'));
   await new Promise(resolve=>ai.listen(0,'127.0.0.1',resolve));
@@ -19,6 +19,10 @@ test('real modular API starts against an isolated SQLite workspace and executes 
   const base='http://127.0.0.1:'+app.server.address().port;
   async function json(url,body){const response=await fetch(base+url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});return {status:response.status,value:await response.json()};}
   assert.equal((await json('/api/health')).value.version,JSON.parse(fs.readFileSync(path.join(root,'version.json'))).version);
+  // Every document of the JSON editor opens on a new machine, which has no config.json yet.
+  const documents=(await json('/api/json-config')).value.files;assert.equal(documents.length,7);
+  for(const {id} of documents){const opened=await json('/api/json-config/'+id);assert.equal(opened.status,200,id+': '+opened.value.error);}
+  assert.deepEqual((await json('/api/json-config/config')).value.data,{});
   const request={kind:'enhance',jobId:'from-api',payload:{seed:42}};
   const accepted=await json('/api/tasks',request);assert.equal(accepted.status,202);
   assert.equal((await json('/api/tasks/from-api')).value.status,'queued');

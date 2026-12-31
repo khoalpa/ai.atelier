@@ -1,8 +1,6 @@
-const assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),os=require('os');
+const assert=require('node:assert/strict'),fs=require('fs'),path=require('path');
 const {createStore}=require('../apps/local-api/repositories/json-config-store');
-const root=fs.mkdtempSync(path.join(os.tmpdir(),'atelier-json-')),project=path.resolve(__dirname,'..');
-const original=createStore();
-for(const item of original.list()){const target=path.join(root,item.path);fs.mkdirSync(path.dirname(target),{recursive:true});fs.copyFileSync(path.join(project,item.path),target);}
+const root=require('./helpers/config-root')('atelier-json-');
 const store=createStore(root,path.join(root,'workspace/prompts.json'));
 try{
   assert.equal(store.list().length,7);
@@ -21,5 +19,12 @@ try{
   }
   const malicious=JSON.parse('{"__proto__":{"polluted":true}}');assert.throws(()=>store.validate('config',malicious));assert.equal({}.polluted,undefined);
   const config=store.read('config');config.data.editorTest='Unicode: ánh sáng "quoted"\nNew line';assert.equal(store.save('config',config.data,config.revision).data.editorTest,config.data.editorTest);
+  // The installer creates config.json. Without it the editor starts from an empty document.
+  fs.rmSync(path.join(root,'workspace/config.json'));
+  const missing=store.read('config');assert.deepEqual(missing.data,{});assert(!fs.existsSync(path.join(root,'workspace/config.json')));
+  const created=store.save('config',{modelRestartRequired:false},missing.revision);assert(created.saved);assert.deepEqual(store.read('config').data,{modelRestartRequired:false});
+  assert.deepEqual(store.restore('config',created.backup,created.revision).data,{});
+  fs.rmSync(path.join(root,'models/registry.json'));assert.throws(()=>store.read('registry'),{code:'ENOENT'});
+  assert(createStore().read('theme-tokens').data.themes,'default root must be the project folder');
   console.log('OK: all seven documents, preview, atomic backups, restore, stale rejection, validation and path allowlist.');
 }finally{fs.rmSync(root,{recursive:true,force:true});}

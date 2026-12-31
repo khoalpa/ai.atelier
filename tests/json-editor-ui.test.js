@@ -1,7 +1,6 @@
-const fs=require('fs'),path=require('path'),os=require('os'),vm=require('vm'),assert=require('node:assert/strict');
+const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('node:assert/strict');
 const {createStore}=require('../apps/local-api/repositories/json-config-store');
-const root=fs.mkdtempSync(path.join(os.tmpdir(),'atelier-json-ui-')),project=path.resolve(__dirname,'..');
-for(const file of createStore().list()){const target=path.join(root,file.path);fs.mkdirSync(path.dirname(target),{recursive:true});fs.copyFileSync(path.join(project,file.path),target);}
+const root=require('./helpers/config-root')('atelier-json-ui-'),project=path.resolve(__dirname,'..');
 const store=createStore(root,path.join(root,'workspace/prompts.json'));
 class Node{
   constructor(tag='div'){this.tag=tag;this.children=[];this.value='';this.disabled=false;this.files=[];this.events={};this.open=false;}
