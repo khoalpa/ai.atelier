@@ -110,7 +110,8 @@ class AnatomyMaskTests(unittest.TestCase):
             root, run = Path(folder), Path(folder) / "workspace/outputs/inpaint_a"
             run.mkdir(parents=True)
             Image.new("RGB", (6, 4), "red").save(run / "result_seed_7.png")
-            plan = {"bodyPart": "right_hand", "personId": 0, "sourceSha256": "", "editableMask": "", "protectedMask": "",
+            mask = "data:image/png;base64,AAAA"
+            plan = {"bodyPart": "right_hand", "personId": 0, "sourceSha256": "", "editableMask": mask, "protectedMask": mask,
                     "people": [{"keypoints": pose()}]}
             result = {"ok": True, "directory": "workspace/outputs/inpaint_a",
                       "results": [{"seed": 7, "image": "/outputs/inpaint_a/result_seed_7.png"}]}
@@ -126,6 +127,7 @@ class AnatomyMaskTests(unittest.TestCase):
             self.assertEqual(seen, [((6, 4), (255, 0, 0))])
             self.assertTrue(output["results"][0]["anatomyReview"]["passed"])
             self.assertEqual(output["results"][0]["image"], "/outputs/inpaint_a/result_seed_7.png")
+            self.assertNotIn("base64", json.dumps(output))
 
 
 if __name__ == "__main__":
