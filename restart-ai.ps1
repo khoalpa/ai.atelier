@@ -20,8 +20,9 @@ if (-not (Test-Path -LiteralPath $python) -or -not (Test-Path -LiteralPath $entr
 }
 
 function Assert-AtelierIdle {
-  $jobs = Invoke-RestMethod "$webUrl/api/jobs" -TimeoutSec 5
-  $queues = Invoke-RestMethod "$webUrl/api/work-queue" -TimeoutSec 5
+  # The job list can hold years of results; a busy machine needs more than a few seconds.
+  $jobs = Invoke-RestMethod "$webUrl/api/jobs" -TimeoutSec 60
+  $queues = Invoke-RestMethod "$webUrl/api/work-queue" -TimeoutSec 60
   if ($null -eq $jobs.jobs -or $jobs.jobs -isnot [array] -or $null -eq $queues.items -or $queues.items -isnot [array]) {
     throw 'Không đọc được danh sách tác vụ. Giữ nguyên dịch vụ AI.'
   }
