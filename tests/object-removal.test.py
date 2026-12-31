@@ -269,6 +269,22 @@ with tempfile.TemporaryDirectory() as folder:
         assert len(calls)==1, 'Only the missing variant is generated'
         assert resumed['directory']==first['directory']
         assert [(i['file'],i['image']) for i in resumed['results']]==[(i['file'],i['image']) for i in first['results']]
+        # Interrupted after the last variant was saved: only the finishing step is left.
+        # The local engine never retries, so its variant loop has nothing to visit at all.
+        for job,options in (('again',dict(count=2)),('finished',dict(removalEngine='local'))):
+            ns['persist_job_request']=lambda *a,job=job:root/f'{job}.request.json'
+            if job!='again': first=ns['inpaint']({**request,**options,'jobId':job})
+            written=root/first['directory']/'metadata.json'
+            before=json.loads(written.read_text(encoding='utf8'))
+            written.unlink()
+            calls.clear()
+            resumed=ns['inpaint']({**request,**options,'jobId':job,'resume':True})
+            assert not calls, 'Every variant was already saved'
+            assert resumed['directory']==first['directory'] and resumed['selectedSeed']==first['selectedSeed']
+            assert [(i['file'],i['image']) for i in resumed['results']]==[(i['file'],i['image']) for i in first['results']]
+            after=json.loads(written.read_text(encoding='utf8'))
+            for key in ('textureRecovery','textureRecoveryAmount','structuralRefine','removalChecks','autoRetry','totalEffectiveSteps'):
+                assert after[key]==before[key], key
         ns['persist_job_request']=lambda *a:None
         calls.clear()
         def cancel_after_first_region(_):

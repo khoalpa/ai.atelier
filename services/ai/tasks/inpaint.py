@@ -467,6 +467,10 @@ def inpaint(body: dict) -> dict:
     maximum_attempts = count + max_auto_retries
     attempted_variants = len(entries)
     completed_work = recovered_steps
+    # The saved metadata needs these even when every variant was recovered and the loop does nothing.
+    texture_amount = max(0.0, min(1.0, float(body.get("textureRecoveryAmount", 0.65))))
+    texture_enabled = not navy_insert and body.get("textureRecovery", not local_removal or surface == "fabric") is not False
+    structural_enabled = body.get("structuralRefine", local_removal) is True
     for index in range(attempted_variants, maximum_attempts):
         if index >= count and not any(item["removalCheck"].get("retryRecommended") for item in sorted(results, key=removal_rank)[:count]):
             break
@@ -619,14 +623,11 @@ def inpaint(body: dict) -> dict:
             composited, edge_artifacts, edge_metrics = adaptive_local_edge_blend(
                 source, generated, composite_mask, edge_feather, protected_edges=fabric_edges)
         texture_baseline = composited.copy()
-        texture_amount = max(0.0, min(1.0, float(body.get("textureRecoveryAmount", 0.65))))
-        texture_enabled = not navy_insert and body.get("textureRecovery", not local_removal or surface == "fabric") is not False
         update_job(job_id, stage="inpaint-texture-recovery", postprocessPhase="texture-recovery", _event={"type":"postprocess.texture.started", "message":f"Đang phục hồi chi tiết ảnh phương án {index + 1}"})
         composited, texture_core, texture_metrics = texture_preserving_core_recovery(
             composited, composite_mask, edge_feather, texture_amount if texture_enabled else 0.0
         )
         structural_baseline = composited.copy()
-        structural_enabled = body.get("structuralRefine", local_removal) is True
         if local_removal:
             if structural_enabled:
                 update_job(job_id, stage="inpaint-structural-refine", postprocessPhase="structural-refine", _event={"type":"postprocess.structure.started", "message":f"Đang tinh chỉnh cấu trúc nền phương án {index + 1}"})
