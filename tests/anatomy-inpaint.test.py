@@ -3,12 +3,14 @@ import sys
 import json
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from services.ai.tasks import anatomy_inpaint
 from services.ai.tasks.anatomy_inpaint import PARTS, _infer_part, _part_mask, _protect_others, _settings, prompt_texts
 from services.ai.tasks.inpaint import resolve_inpaint_prompts
 
@@ -102,6 +104,28 @@ class AnatomyMaskTests(unittest.TestCase):
             (root / "workspace" / "prompts.json").write_text(json.dumps({"featurePresets": {"anatomy.parts": catalog}}), encoding="utf-8")
             part, spec, mode = _settings({"bodyPart": "center_detail", "anatomyMode": "balanced"}, root)
             self.assertEqual((part, spec["label"], mode), ("center_detail", "Vùng giữa", "balanced"))
+
+    def test_review_reads_the_saved_image(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root, run = Path(folder), Path(folder) / "workspace/outputs/inpaint_a"
+            run.mkdir(parents=True)
+            Image.new("RGB", (6, 4), "red").save(run / "result_seed_7.png")
+            plan = {"bodyPart": "right_hand", "personId": 0, "sourceSha256": "", "editableMask": "", "protectedMask": "",
+                    "people": [{"keypoints": pose()}]}
+            result = {"ok": True, "directory": "workspace/outputs/inpaint_a",
+                      "results": [{"seed": 7, "image": "/outputs/inpaint_a/result_seed_7.png"}]}
+            seen = []
+            def review(image, *_):
+                seen.append((image.size, image.getpixel((0, 0))))
+                return {"passed": True}
+            with patch.object(anatomy_inpaint, "preview", return_value=plan), \
+                    patch.object(anatomy_inpaint, "_read_parts", return_value=PARTS), \
+                    patch.object(anatomy_inpaint, "inpaint", return_value=result), \
+                    patch.object(anatomy_inpaint, "_review", side_effect=review):
+                output = anatomy_inpaint.run({}, {"ROOT": root})
+            self.assertEqual(seen, [((6, 4), (255, 0, 0))])
+            self.assertTrue(output["results"][0]["anatomyReview"]["passed"])
+            self.assertEqual(output["results"][0]["image"], "/outputs/inpaint_a/result_seed_7.png")
 
 
 if __name__ == "__main__":

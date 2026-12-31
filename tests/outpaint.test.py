@@ -194,7 +194,7 @@ with tempfile.TemporaryDirectory() as folder:
         ensure_job_active=active, release_inpaint=lambda:None,
         load_inpaint_pipe=lambda *args:SimpleNamespace(), traced_pipeline_call=pipeline,
         torch=SimpleNamespace(Generator=Generator,inference_mode=contextlib.nullcontext),
-        encode_image=lambda image:'data:image/png;base64,test', json=json,
+        output_url=__import__('services.ai.imaging.segmentation',fromlist=['output_url']).output_url, json=json,
         outpaint_pipeline_kwargs=outpaint_pipeline_kwargs,
         effective_seam_width=__import__('services.ai.tasks.outpaint',fromlist=['effective_seam_width']).effective_seam_width)
     namespace['outpaint_semantics']=lambda image,manual=None:(Image.new('L',image.size,0),Image.new('L',image.size,0),
@@ -213,6 +213,7 @@ with tempfile.TemporaryDirectory() as folder:
     for item in response['results']:
         assert item['originalRegionMAE'] == 0
         assert Image.open(root/item['file']).size == (180,120)
+        assert item['image'] == '/outputs/'+item['file'].replace('\\','/').removeprefix('outputs/')
     assert calls[0]['padding_mask_crop'] is None and calls[0]['strength'] == 1
     assert events[0]['taskType'] == 'outpaint'
     mode[0] = 'cancel'

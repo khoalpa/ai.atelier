@@ -14,7 +14,7 @@ import torch
 from services.ai.imaging.blending import exclude_protected_pixels, generative_seam_refine, reconstruction_edit_mask, repair_local_seams, restore_protected_pixels
 from services.ai.imaging.references import preprocess_garment_image
 from services.ai.imaging.scoring import catvton_geometry_consistency, color_material_consistency, score_tryon_result
-from services.ai.imaging.segmentation import arm_reconstruction_masks, automatic_garment_mask, automatic_protected_detail_mask, decode_image, decode_mask, detect_people, detect_people_pose, encode_image, reference_skin_mask, safe_sample, sleeveless_reference
+from services.ai.imaging.segmentation import arm_reconstruction_masks, automatic_garment_mask, automatic_protected_detail_mask, decode_image, decode_mask, detect_people, detect_people_pose, encode_image, output_url, reference_skin_mask, safe_sample, sleeveless_reference
 from services.ai.models.pipelines import load_tryon_pipe, reference_similarity, release_tryon
 from services.ai.runtime.configuration import DENSEPOSE_SCRIPT, JOBS_DIR, OUTPUTS, POSE_MODEL, ROOT, device
 from services.ai.runtime.jobs import ensure_job_active, update_job
@@ -294,7 +294,7 @@ def tryon(body: dict) -> dict:
             "seamScore": round(float(metrics["seamScore"]), 2),
             "anatomyScore": round(float(metrics["anatomyScore"]), 2),
         }, _event={"type":"seed.completed", "message":f"Seed {run_seed} hoàn tất", "seed":run_seed, "sampleId":str(body.get("sampleId"))})
-        return {"seed": run_seed, "image": encode_image(composited), "file": output_name, **metrics}
+        return {"seed": run_seed, "image": output_url(run_dir, output_name), "file": output_name, **metrics}
 
     two_stage = bool(body.get("twoStage")) and count > 1
     if two_stage:
@@ -336,7 +336,7 @@ def tryon(body: dict) -> dict:
         if repair_is_better(best, refined_metrics, thresholds):
             refine_mask.save(run_dir / f"generative_seam_mask_seed_{best['seed']}.png")
             refined.save(run_dir / best["file"])
-            best.update({"image": encode_image(refined), **refined_metrics})
+            best.update(refined_metrics)
             generative_refine["accepted"] = True
         best["generativeRefine"] = generative_refine
     body_repair = {"applied": False, "reason": "disabled-or-not-sleeveless"}
@@ -354,7 +354,7 @@ def tryon(body: dict) -> dict:
             if set(gate_reasons(repaired_metrics,thresholds)) <= set(gate_reasons(best,thresholds)) and repaired_metrics['referenceSimilarity'] >= best['referenceSimilarity']-.02:
                 repair_mask.save(run_dir / "exposed_arms_repair_mask.png")
                 repaired.save(run_dir / best["file"])
-                best.update({"image": encode_image(repaired), **repaired_metrics})
+                best.update(repaired_metrics)
             else:
                 body_repair.update(applied=False, reason='quality-regression')
     best["bodyAudit"] = audit_bare_arms(Image.open(run_dir / best["file"]).convert("RGB"))

@@ -31,6 +31,7 @@
   "repositories/preset-store.js",
   "repositories/processing-mode-store.js",
   "repositories/product-reference-review.js",
+  "repositories/record-summaries.js",
   "repositories/region-store.js",
   "repositories/work-queue-store.js",
   "services/administration.js",
