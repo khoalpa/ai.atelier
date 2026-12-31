@@ -165,6 +165,21 @@ class MakeupTests(unittest.TestCase):
         area=np.asarray(masks['base'])>0;rim=area&(cv2.erode(area.astype(np.uint8),np.ones((3,3),np.uint8))==0)
         rim&=cv2.dilate(np.maximum.reduce([np.asarray(masks[p]) for p in ('lips','eyes','brows')]+[np.asarray(keep),np.asarray(blue)]),np.ones((9,9),np.uint8))==0
         self.assertLess(np.abs(change[rim]).max(),4)
+    def test_ai_leaves_no_outline_between_skin_and_lips_eyes_or_brows(self):
+        # The skin mask stops 2 px short of the other parts; those untouched pixels showed as thin lines.
+        lighter=Image.fromarray((np.asarray(self.image).astype(int)+25).clip(0,255).astype(np.uint8))
+        self.env['makeup_ai']=lambda *a:iter([lighter,lighter])
+        masks,keep,box=m.region_masks(self.points,self.image.size);source=np.asarray(self.image).astype(int)
+        parts=np.maximum.reduce([np.asarray(masks[p]) for p in ('lips','eyes','brows')])>0
+        ring=(cv2.dilate(parts.astype(np.uint8),np.ones((5,5),np.uint8))>0)&~parts
+        inner=cv2.erode((cv2.morphologyEx(np.maximum(np.asarray(masks['base']),parts*np.uint8(255)),cv2.MORPH_CLOSE,np.ones((7,7),np.uint8))>0).astype(np.uint8),np.ones((61,61),np.uint8))>0
+        ring&=inner&(cv2.dilate(np.asarray(keep),np.ones((11,11),np.uint8))==0)&(source.max(2)<225)
+        def change(**extra):
+            report=self.run_image(renderer='ai',**extra);return np.asarray(Image.open(self.root/report['results'][0]['file'])).astype(int)-source
+        self.assertGreater(ring.sum(),200);self.assertGreater(change()[ring].min(),18)
+        # A part strength applies up to the outline, and erased areas stay erased.
+        half=change(strengths=dict.fromkeys(m.PARTS,50))[ring];self.assertTrue(((half>8)&(half<17)).all())
+        only_lips=Image.fromarray(np.asarray(masks['lips']));self.assertFalse(change(limitSelection=True,editableMask=m.encode(only_lips))[np.asarray(only_lips)==0].any())
     def test_qwen_mask_has_no_holes_smaller_than_a_latent_cell(self):
         # Preserved freckles and pores perforate the makeup mask. Qwen blacks out
         # masked pixels but reads the mask once per cell, so holes became black specks.

@@ -97,6 +97,8 @@ def region_masks(points, size):
     base = face.copy()
     exclusions = np.maximum.reduce([lips, brows, lids, keep, polygon(LIPS)])
     base[cv2.dilate(exclusions,np.ones((5,5),np.uint8))>0]=0
+    # The margin left between the skin and the other parts belongs to none of them.
+    seams = np.where((face>0)&(base==0)&(exclusions==0),255,0).astype(np.uint8)
     masks = dict(lips=lips, eyes=lids, brows=brows, cheeks=cheeks, base=base)
     for key,value in masks.items():
         value[(face==0)|(keep>0)] = 0
@@ -104,7 +106,7 @@ def region_masks(points, size):
     liner_radius=max(5,int(fw*.025)//2*2+1)
     liner=cv2.dilate(eyes,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(liner_radius,liner_radius)))
     liner[(lids==0)|(keep>0)]=0
-    masks['_liner']=Image.fromarray(liner)
+    masks['_liner']=Image.fromarray(liner);masks['_seams']=Image.fromarray(seams)
     thin=cv2.dilate(eyes,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(5,5)))
     thin[(lids==0)|(keep>0)]=0
     masks['_linerThin']=Image.fromarray(thin)
@@ -349,6 +351,10 @@ def run(body, env, variant_count=2):
     union=np.maximum.reduce([np.asarray(masks[part]) for part in settings['parts'] if settings['strengths'][part]>0])
     if settings['limitSelection']:union=np.minimum(union,np.asarray(selected))
     else:selected=Image.fromarray(union.copy())
+    if settings['renderer']=='ai' and 'base' in settings['parts'] and settings['strengths']['base']>0:
+        # Repainted skin and lips must meet; untouched pixels between them would show as a thin line.
+        near=cv2.morphologyEx(union,cv2.MORPH_CLOSE,np.ones((7,7),np.uint8))
+        union=np.maximum(union,np.minimum(near,np.asarray(masks['_seams'])))
     allowed=Image.fromarray(np.where(protection>0,0,union).astype(np.uint8))
     if not allowed.getbbox():raise ValueError('Không còn vùng trang điểm. Kiểm tra vùng đã tô và vùng bảo vệ.')
     protected=Image.fromarray(protection)
@@ -368,7 +374,8 @@ def run(body, env, variant_count=2):
                 active();progress(variant+1,variant_count)
                 if candidate.size!=source.size:raise RuntimeError('Kích thước kết quả không khớp ảnh nguồn.')
                 if settings['renderer']=='ai':
-                    amount=np.maximum.reduce([(np.asarray(masks[p])>0)*settings['strengths'][p]/100 for p in settings['parts']])[:,:,None]
+                    amount=np.maximum.reduce([(np.asarray(masks[p])>0)*settings['strengths'][p]/100 for p in settings['parts']])
+                    amount=np.where(np.asarray(masks['_seams'])>0,cv2.dilate(amount,np.ones((7,7),np.uint8)),amount)[:,:,None]
                     candidate=Image.fromarray(np.rint(np.asarray(source)*(1-amount)+np.asarray(candidate)*amount).clip(0,255).astype(np.uint8))
                     candidate=settle_ai(source,candidate,allowed,marks,masks,box[2]-box[0])
                 _,result,metrics=enhancement.composite(source,candidate,allowed,dict(method='makeup',scale=1))

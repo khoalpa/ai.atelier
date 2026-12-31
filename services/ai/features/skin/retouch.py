@@ -105,6 +105,22 @@ def donor_texture(rgb, mask):
     return result, found
 
 
+def match_spots(before, patch, selected):
+    """Shift each repaired spot in `patch` to the colour of the untouched skin around it."""
+    near = cv2.dilate(selected.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(selected.astype(np.uint8), 8)
+    for label in range(1, count):
+        x, y, w, h, _ = stats[label]
+        area = (slice(max(0, y-8), y+h+8), slice(max(0, x-8), x+w+8))
+        spot = (labels[area] == label).astype(np.uint8)
+        ring = (cv2.dilate(spot, np.ones((13, 13), np.uint8)) > 0) & ~near[area]
+        # Compare across the border only, so shading inside a large area is kept.
+        rim = (spot > 0) & (cv2.erode(np.pad(spot, 1), np.ones((9, 9), np.uint8))[1:-1, 1:-1] == 0)
+        if ring.any():
+            shift = np.median(before[area][ring], axis=0) - np.median(patch[area][rim], axis=0)
+            patch[area][spot > 0] += np.clip(shift, -16, 16)
+
+
 def heal(source, mask, settings, active=lambda: None, preview=None):
     rgb = np.asarray(source)
     result = rgb.copy()
@@ -207,7 +223,7 @@ def prompt_step(settings):
 
 
 def ai(source, mask, settings, env, active, progress, preview=None):
-    from services.ai.features.object_removal.service import prepare_region, restore_region
+    from services.ai.features.object_removal.service import fill_latent_cells, prepare_region, restore_region
     if not configuration(env['ROOT'])['modelReady']:
         raise ValueError('Chưa có model sửa da AI trên máy. Có thể dùng Làm mịn hoặc Xóa khuyết điểm nhỏ.')
     torch = env['torch']
@@ -222,8 +238,7 @@ def ai(source, mask, settings, env, active, progress, preview=None):
             raise ValueError('Cần chừa da xung quanh để AI tham chiếu. Hãy tô sát vùng cần sửa.')
     strength = ({'light': .38, 'balanced': .50, 'strong': .62} if settings['method'] == 'body-reconstruct'
                 else {'light': .35, 'balanced': .50, 'strong': .70})[settings['level']]
-    steps = math.ceil(16 / strength)
-    effective = int(steps * strength)
+    effective = 16
     generated = source.copy()
     seeds = []
     try:
@@ -244,11 +259,13 @@ def ai(source, mask, settings, env, active, progress, preview=None):
             # Box-based seed is stable between full runs and cropped previews.
             seed = (42 + box[0] * 73856093 + box[1] * 19349663) % 2147483647
             seeds.append(seed)
+            generator = torch.Generator('cpu').manual_seed(seed)
+            # Qwen has no strength argument; start from the healed skin instead of pure noise.
+            start = env['qwen_start_from_image'](pipe, region, strength, effective, generator)
             with torch.inference_mode():
                 output = env['traced_pipeline_call'](pipe, prompt=prompt, negative_prompt=negative_prompt,
-                    control_image=region, control_mask=selection, width=region.width, height=region.height,
-                    num_inference_steps=steps, true_cfg_scale=4.0, controlnet_conditioning_scale=1.0,
-                    generator=torch.Generator('cpu').manual_seed(seed),
+                    control_image=region, control_mask=fill_latent_cells(selection), width=region.width, height=region.height,
+                    true_cfg_scale=4.0, controlnet_conditioning_scale=1.0, generator=generator, **start,
                     callback_on_step_end=on_step, callback_on_step_end_tensor_inputs=['latents']).images[0]
             active()
             if output.size != region.size:
@@ -256,15 +273,13 @@ def ai(source, mask, settings, env, active, progress, preview=None):
             patch = np.asarray(restore_region(output, box, size)).astype(np.float32)
             before = np.asarray(source.crop(box)).astype(np.float32)
             selected = np.asarray(mask.crop(box)) > 0
-            ring = (cv2.dilate(selected.astype(np.uint8), np.ones((13, 13), np.uint8)) > 0) & ~selected
-            if ring.any():
-                patch += np.clip(np.median(before[ring] - patch[ring], axis=0), -16, 16)
+            match_spots(before, patch, selected)
             generated.paste(Image.fromarray(np.rint(patch).clip(0, 255).astype(np.uint8)), box[:2])
     finally:
         del pipe
         env['release_inpaint']()
     metrics = dict(aiRegions=len(boxes), regionBoxes=boxes, regionSeeds=seeds, model=MODEL, strength=strength,
-                   inferenceSteps=steps, prompt=prompt, negativePrompt=negative_prompt)
+                   inferenceSteps=effective, prompt=prompt, negativePrompt=negative_prompt)
     if settings['method'] == 'body-reconstruct':
         review = body_review(source, generated, mask, env)
         metrics['anatomyReview'] = review
