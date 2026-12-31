@@ -283,6 +283,7 @@ def run(body: dict, env: dict) -> dict:
                      for item in result.get("results", []) if item.get("anatomyReview", {}).get("passed")]
         update_job(str(body["jobId"])[:80], anatomyPassed=passed_count, anatomyReviewed=len(reviews), results=published,
                    _event={"type": "anatomy.reviewed", "message": f"{passed_count}/{len(reviews)} phương án vượt cổng giải phẫu"})
+    # The run folder already holds both masks; the job record must not carry another copy.
     result.update(taskType="anatomy-inpaint", bodyPart=part, bodyPartLabel=spec["label"], anatomyMode=mode,
-                  sourceSha256=plan["sourceSha256"], editableMask=plan["editableMask"], protectedMask=plan["protectedMask"])
+                  sourceSha256=plan["sourceSha256"])
     return result
