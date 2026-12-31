@@ -140,7 +140,12 @@ function createQueueStore(root) {
         // A runner may still own a snapshot taken just before cancellation.
         if (q.status === 'cancelled') {
           if (body.action === 'item' && body.status === 'running') return q;
-          if (['finish', 'heartbeat', 'cancel-pending', 'stop', 'start'].includes(body.action)) return q;
+          if (
+            ['finish', 'heartbeat', 'postpone', 'cancel-pending', 'cancel-offline', 'stop', 'start'].includes(
+              body.action,
+            )
+          )
+            return q;
           throw Error('Tác vụ đã được hủy.');
         }
         if (body.action === 'start') {
@@ -189,6 +194,16 @@ function createQueueStore(root) {
           q.leaseUntil = 0;
           q.requested = false;
           q.stopRequested = true;
+        } else if (body.action === 'cancel-offline') {
+          // The AI service is gone and does not resume work on its own, so the
+          // cancellation is final here even if the item had been submitted.
+          if (q.status === 'completed') return q;
+          for (const item of q.items) if (item.status !== 'completed') item.status = 'cancelled';
+          q.status = 'cancelled';
+          q.owner = null;
+          q.leaseUntil = 0;
+          q.requested = false;
+          q.stopRequested = true;
         } else if (body.action === 'stop') {
           q.stopRequested = true;
           q.requested = false;
@@ -230,6 +245,18 @@ function createQueueStore(root) {
             if (body.result !== undefined) item.result = body.result;
             if (body.checkpoint !== undefined) item.checkpoint = body.checkpoint;
             if (body.jobId) item.jobId = String(body.jobId).slice(0, 100);
+          } else if (body.action === 'postpone') {
+            const item = q.items.find((i) => i.id === body.itemId);
+            if (!item) throw Error('Mục không thuộc hàng đợi.');
+            item.status = 'pending';
+            if (body.unsent) {
+              item.checkpoint = null;
+              item.jobId = '';
+            }
+            q.status = q.stopRequested ? 'paused' : 'queued';
+            q.currentItemStartedAt = null;
+            q.owner = null;
+            q.leaseUntil = 0;
           } else if (body.action === 'finish') {
             q.status = q.items.every((i) => i.status === 'completed') ? 'completed' : 'paused';
             q.requested = false;

@@ -62,7 +62,8 @@ if (-not $ExcludeReferences -and (Test-Path -LiteralPath $profileSource)) {
 } else {
   '{"schemaVersion":1,"profiles":{}}' | Set-Content -LiteralPath (Join-Path $profileTarget 'reference-profiles.json') -Encoding utf8
 }
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'workspace\prompts.json') -Destination (Join-Path $releaseRoot 'workspace\prompts.json') -Force
+# Ship the neutral catalog; this machine's prompts and personal libraries stay here.
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'packages\prompting\default-catalog.json') -Destination (Join-Path $releaseRoot 'workspace\prompts.json') -Force
 $referenceSource = Join-Path $PSScriptRoot 'workspace\references'
 if (-not $ExcludeReferences -and (Test-Path -LiteralPath $referenceSource)) {
   Copy-Item -LiteralPath $referenceSource -Destination (Join-Path $releaseRoot 'workspace') -Recurse -Force

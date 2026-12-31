@@ -49,6 +49,8 @@ for(const name of ['config.json','prompts.json','character-presets.json','makeup
   const source=path.join(root,'workspace',name),target=path.join(stage,'workspace',name);
   if(fs.existsSync(source)){fs.mkdirSync(path.dirname(target),{recursive:true});fs.copyFileSync(source,target);}
 }
+// A clean checkout has no saved catalog; test the one it ships with.
+require('../packages/prompting/seed-catalog').seedCatalog(stage);
 for(const name of ['reference-profiles.json','golden-baseline.json']) {
   const source=path.join(root,'workspace','review',name),target=path.join(stage,'workspace','review',name);
   if(fs.existsSync(source)){fs.mkdirSync(path.dirname(target),{recursive:true});fs.copyFileSync(source,target);}

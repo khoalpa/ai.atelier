@@ -12,7 +12,7 @@ for(const name of ["transport","library","jobs","review","prompts","models","adm
 }
 const queueRunner=require('./queue/work-queue-runner').createRunner(ROOT,{store:workQueue,manualStore,renderer:backgroundRenderer,ai:deps.callAiJson,canRun:()=>!deps.webRestartPending&&!deps.serviceManager?.busy()});
 deps.queueRunner=queueRunner;
-deps.taskCoordinator=require('./task-coordinator').createTaskCoordinator({store:workQueue,ai:deps.callAiJson});
+deps.taskCoordinator=require('./task-coordinator').createTaskCoordinator({store:workQueue,ai:deps.callAiJson,aiOffline:()=>queueRunner.status().aiOffline});
 deps.serviceManager=require('./infrastructure/service-manager').createServiceManager(ROOT,{aiGet:deps.readAiGet,aiPost:deps.callAiJson,queues:workQueue,jobs:deps.listJobs,runner:queueRunner,port:deps.PORT,aiPort:deps.AI_PORT,loadedVersion:deps.VERSION,loadedRevision:deps.WEB_REVISION});
 process.once('exit',()=>backgroundRenderer.stop());
 const server = http.createServer((req, res) => {

@@ -16,7 +16,7 @@ function canonical(value) {
     );
   return value;
 }
-function createTaskCoordinator({ store, ai, pollMs = 300 }) {
+function createTaskCoordinator({ store, ai, aiOffline = () => false, pollMs = 300 }) {
   async function enqueue(route, body) {
     const definition = contracts.forRoute(route);
     if (!definition) throw Error('Loại tác vụ không được hỗ trợ.');
@@ -96,10 +96,12 @@ function createTaskCoordinator({ store, ai, pollMs = 300 }) {
         q.status === 'running' && Number.isFinite(started) ? Math.max(0, (Date.now() - started) / 1000) : 0;
       wait += seconds * (remaining - 1) + Math.max(1, seconds - elapsed);
     }
+    const waitingForAi = aiOffline();
     return {
       queuePosition: index + 1,
       queueLength: pending.length,
-      waitSeconds: wait === null ? null : Math.ceil(wait),
+      waitingForAi,
+      waitSeconds: wait === null || waitingForAi ? null : Math.ceil(wait),
     };
   }
   async function status(jobId) {
@@ -167,7 +169,13 @@ function createTaskCoordinator({ store, ai, pollMs = 300 }) {
         if (!/bộ xử lý/.test(e.message)) throw e;
       }
     }
-    return ai('/cancel-job', { jobId });
+    try {
+      return await ai('/cancel-job', { jobId });
+    } catch (error) {
+      if (!queue || error.code !== 'AI_CONNECTION') throw error;
+      const saved = await store.action({ action: 'cancel-offline', id: queue.id });
+      return saved.status === 'completed' ? status(jobId) : { ok: true, jobId, status: 'cancelled' };
+    }
   }
   async function wait(id, isClosed = () => false) {
     while (!isClosed()) {

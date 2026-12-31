@@ -69,6 +69,7 @@ function activityTiming(state,done){
 
 function activityLabel(state){
   if(state.disconnected)return 'Mất kết nối · đang kết nối lại';
+  if(state.status==='queued'&&state.waitingForAi)return 'Đang chờ dịch vụ AI kết nối';
   if(state.status==='queued')return 'Đang chờ'+(state.queuePosition?' · vị trí '+state.queuePosition+'/'+state.queueLength:'');
   if(state.status==='interrupted')return 'Gián đoạn';
   if(activityTiming(state,false).stalled)return 'Nghi bị treo · không có tiến triển '+formatDuration(state.staleSeconds);
@@ -77,6 +78,7 @@ function activityLabel(state){
 
 function liveEta(state,info){
   if(state.disconnected||state.status==='interrupted')return 'Chưa thể ước tính';
+  if(state.status==='queued'&&state.waitingForAi)return 'Tự chạy khi có kết nối';
   if(state.status==='queued')return state.waitSeconds>0?'Dự kiến chờ '+formatDuration(state.waitSeconds):state.queuePosition===1?'Tiếp theo':'Chưa đủ dữ liệu';
   const {stalled,finalizing}=activityTiming(state,info.done);
   return info.done?'Đã kết thúc':stalled?'Chưa có tiến triển':finalizing?'Sắp xong':Number.isFinite(info.eta)?'Còn lại (ước tính) '+formatDuration(info.eta):'Đang tính thời gian';

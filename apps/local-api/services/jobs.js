@@ -6,9 +6,15 @@ function listJobs() {
   const items=metadata.entries(deps.JOBS_DIR).filter((name) => name.endsWith('.json') && !name.endsWith('.request.json') && !name.endsWith('.checkpoint.json')).map((name) => {
     try { return metadata.read(deps.path.join(deps.JOBS_DIR, name),null); } catch { return null; }
   }).filter(Boolean);
-  const known=new Set(items.map(item=>item.jobId)),directory=deps.path.join(deps.ROOT,'workspace/work-queue');
+  const known=new Map(items.map(item=>[item.jobId,item])),directory=deps.path.join(deps.ROOT,'workspace/work-queue');
   for(const name of metadata.entries(directory).filter(name=>name.endsWith('.json'))){
-    const q=metadata.read(deps.path.join(directory,name),null);if(!q?.requestKey||known.has(q.requestKey))continue;
+    const q=metadata.read(deps.path.join(directory,name),null);if(!q?.requestKey)continue;
+    const saved=known.get(q.requestKey);
+    if(saved){
+      // Cancelled while the AI service was away: its own record still says the job is active.
+      if(q.status==='cancelled'&&['running','cancelling','interrupted'].includes(saved.status))Object.assign(saved,{status:'cancelled',stage:'cancelled',resumable:false});
+      continue;
+    }
     const item=q.items[0],task=require('../../../packages/contracts/jobs').tasks[q.kind];
     items.push({jobId:q.requestKey,taskType:task?.taskType||q.kind,status:q.status==='paused'?'interrupted':q.status,stage:item.checkpoint?.submitted?'preparing':'queued',updatedAt:q.updatedAt,createdAt:q.createdAt,results:item.result?.results||[],resumable:q.status==='paused',resumeMode:task?.resume,queueId:q.id});
   }

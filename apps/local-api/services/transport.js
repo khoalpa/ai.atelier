@@ -50,7 +50,7 @@ function decodeImageDataUrl(value) {
 
 function callAiJson(endpoint, body) {
   return new Promise((resolve,reject)=>{
-    const disconnected=()=>reject(Object.assign(new Error('Dịch vụ AI chưa kết nối'),{code:'AI_CONNECTION'}));
+    const disconnected=error=>reject(Object.assign(new Error('Dịch vụ AI chưa kết nối'),{code:'AI_CONNECTION',refused:error?.code==='ECONNREFUSED'}));
     const payload=Buffer.from(JSON.stringify(body),'utf8');
     const request=deps.http.request({hostname:'127.0.0.1',port:deps.AI_PORT,path:endpoint,method:'POST',headers:{'Content-Type':'application/json','Content-Length':payload.length}},response=>{
       let data='';response.on('data',chunk=>data+=chunk);response.on('aborted',disconnected);response.on('error',disconnected);

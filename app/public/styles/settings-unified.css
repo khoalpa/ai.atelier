@@ -239,7 +239,19 @@
   line-height:1.25;
   white-space:normal;
 }
-.settings-panel button:is(.active,[aria-pressed="true"],.is-selected) {
+/* Repeat the grid list: its base rule above outranks the plain selector. */
+.settings-panel button:is(.active,[aria-pressed="true"],.is-selected),
+.settings-panel :is(
+  .segmented,
+  .button-row,
+  .outpaint-ratio-buttons,
+  .outpaint-direction-buttons,
+  .outpaint-align-buttons,
+  .makeup-parts,
+  .body-change-types,
+  .character-source-tabs,
+  .character-gaze-presets>div
+) button:is(.active,[aria-pressed="true"],.is-selected) {
   color:var(--accent-ink);
   border-color:var(--accent);
   background:var(--accent);
