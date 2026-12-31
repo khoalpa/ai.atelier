@@ -160,8 +160,8 @@ async function runDescriptionTryon(batch=false){
   descriptionTryonRunning=true;globalThis.AtelierApp.inpaintPromptReviewPending=true;
   const outputs=[],errors=[];
   try{
-    const preview=await requestOutfitJson('/api/inpaint-prompts',base);
-    const confirmedPrompts=await globalThis.AtelierApp.reviewGenerationPrompts(preview,base);if(!confirmedPrompts)return;
+    const review=await globalThis.PromptConfirmation.review('inpaint',base,{title:'Thay trang phục bằng mô tả',note:targets.length>1?`Nội dung này dùng cho cả ${targets.length} ảnh.`:''});
+    if(!review)return;const {confirmedPrompts}=review;
     globalThis.AtelierApp.inpaintPromptReviewPending=false;
     if(globalThis.AtelierApp.current?.id!==sourceId||globalThis.AtelierApp.studioMode!=='tryon')throw new Error('Ảnh hoặc tác vụ đã thay đổi. Hãy tạo lại với ảnh đang chọn.');
     for(const [index,target] of targets.entries()){

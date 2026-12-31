@@ -251,9 +251,16 @@ def color_candidate(source, masks, settings, variant):
     return Image.fromarray(np.rint(result).clip(0,255).astype(np.uint8))
 
 
+def prompt_step(settings):
+    """Describe the one text the AI renderer sends; the colour renderer sends none."""
+    from services.ai.prompting.confirmation import define
+    return define('main', 'Trang điểm · ' + settings['styleName'], settings['prompt'] + prompt_text('makeup.preserve'), prompt_text('makeup.negative'))
+
+
 def ai_candidates(source, masks, allowed, box, settings, env, active, progress):
     import torch
     from services.ai.features.object_removal.service import prepare_region, restore_region
+    from services.ai.prompting.confirmation import resolve
     if not skin_retouch.configuration(env['ROOT'])['modelReady']:raise ValueError('Chưa có model trang điểm AI. Có thể chọn Phủ màu giữ chi tiết.')
     for name in ('release_inpaint','release_tryon','release_text_to_image'):env[name]()
     pipe=None
@@ -267,8 +274,7 @@ def ai_candidates(source, masks, allowed, box, settings, env, active, progress):
         if not torch.cuda.is_available():pipe.to(dtype=torch.float32)
         strength={'light':.28,'medium':.4,'bold':.52}[settings['intensity']]
         steps=math.ceil(16/strength); effective=int(steps*strength)
-        prompt=settings['prompt']+prompt_text('makeup.preserve')
-        negative=prompt_text('makeup.negative')
+        prompt,negative=resolve({'confirmedPrompts':env.get('makeup_confirmed')},prompt_step(settings))
         for variant in range(env.get('makeup_variant_count',2)):
             active()
             conditioned=color_candidate(source,masks,settings,variant)
@@ -296,7 +302,7 @@ def ai_candidates(source, masks, allowed, box, settings, env, active, progress):
 
 def run(body, env, variant_count=2):
     if variant_count not in (1,2):raise ValueError('Số phương án không hợp lệ.')
-    env={**env,'makeup_variant_count':variant_count}
+    env={**env,'makeup_variant_count':variant_count,'makeup_confirmed':body.get('confirmedPrompts')}
     started=time.perf_counter();settings=options(body,env['ROOT'])
     job_id=str(body.get('jobId',''))[:80]
     active=lambda:env['ensure_job_active'](job_id)
@@ -362,6 +368,8 @@ def run(body, env, variant_count=2):
         protected.save(stage/'applied_protection.png');allowed.save(stage/'applied_mask.png')
         report=dict(ok=True,version=VERSION,taskType='makeup',directory=relative(folder),results=items,settings=settings,
                     sourceSha256=sha,source=body['sampleId'],durationSeconds=round(time.perf_counter()-started,3),previewOnly=settings['preview'])
+        history=env.get('prompt_history',list)()
+        if history:report['promptHistory']=history
         (stage/'metadata.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
         active();folder.parent.mkdir(parents=True,exist_ok=True);stage.rename(folder)
     for item in items:update(_result=item)

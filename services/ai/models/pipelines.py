@@ -245,7 +245,7 @@ def reference_similarity(garment: Image.Image, result: Image.Image, mask: Image.
     return float(0.7 * semantic + 0.3 * appearance)
 
 
-def inpaint_model_entry(model_id: str | None = None):
+def inpaint_model_entry(model_id: str | None = None, model_path: Path | None = None):
     registry_path = ROOT / "models" / "registry.json"
     try:
         registry = json.loads(registry_path.read_text(encoding="utf-8"))
@@ -253,8 +253,8 @@ def inpaint_model_entry(model_id: str | None = None):
         registry = {"models": []}
     entries = [item for item in registry.get("models", []) if item.get("kind") == "inpaint"]
     if not model_id:
-        configured = str(INPAINT_MODEL.resolve())
-        return next((item for item in entries if (ROOT / item["path"]).resolve() == Path(configured)), None)
+        configured = Path(model_path or INPAINT_MODEL).resolve()
+        return next((item for item in entries if (ROOT / item["path"]).resolve() == configured), None)
     entry = next((item for item in entries if item.get("id") == model_id), None)
     if not entry:
         raise ValueError(f"Model Inpainting chưa đăng ký: {model_id}")
@@ -429,7 +429,11 @@ def configure_vae_memory(pipe):
 
 def load_inpaint_pipe(progress=None, model_path: Path | None = None, architecture: str | None = None):
     model_path = model_path or INPAINT_MODEL
-    architecture = architecture or detect_inpaint_architecture(model_path)
+    if not architecture:
+        # The configured architecture can belong to another model picked for a single
+        # feature. The registry entry of this path is authoritative.
+        entry = inpaint_model_entry(model_path=model_path)
+        architecture = detect_inpaint_architecture(model_path, entry.get("architecture") if entry else None)
     if model_state.inpaint_pipe is not None:
         if progress:
             progress("ready", "Model đã có sẵn trong bộ nhớ")

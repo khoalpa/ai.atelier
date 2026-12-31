@@ -116,6 +116,11 @@ window.Makeup=(()=>{
     if(locked()||globalThis.AtelierApp.inpaintPromptReviewPending||descriptionTryonRunning)return globalThis.AtelierApp.setMessage('Hãy hoàn tất tác vụ hiện tại.','error');
     let request;try{request=payload(preview);}catch(e){return globalThis.AtelierApp.setMessage(e.message,'error');}
     if(requirements(true).some(c=>!c[1]))return globalThis.AtelierApp.setMessage(el('makeupStatus').textContent,'error');
+    if(request.renderer==='ai'){
+      let review;try{review=await window.PromptConfirmation.review('makeup',request,{title:'Trang điểm bằng AI',preview,watch:()=>payload(preview)});}
+      catch(e){return globalThis.AtelierApp.setMessage(e.message,'error');}
+      if(!review)return;request.confirmedPrompts=review.confirmedPrompts;
+    }
     busy=true;const jobId=globalThis.AtelierApp.createJobId('makeup');globalThis.AtelierApp.setActiveJob(jobId);sync();let success=false,error='';
     try{const result=await post('/api/makeup',{...request,jobId});success=true;show(result);globalThis.AtelierApp.setMessage(preview?'Đã tạo hai bản xem thử khuôn mặt. Chọn Áp dụng để lưu ảnh đầy đủ.':'Đã lưu hai phương án trang điểm. Hãy so sánh và chọn kết quả.','success');}
     catch(e){error=e.message;globalThis.AtelierApp.setMessage(error,'error');}finally{await globalThis.AtelierApp.settleJob(jobId,success?'completed':'failed',error);busy=false;sync();}

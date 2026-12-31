@@ -95,7 +95,8 @@ window.NewImage=(()=>{
     try{
       const body={...payload(),seed:globalThis.AtelierApp.seedForRun('chromaSeed')};
       const result=await check(body);if(!result.valid)throw new Error(result.errors.join(' '));
-      await execute(body);
+      const review=await window.PromptConfirmation.review('text-to-image',body,{title:'Ảnh mới',watch:payload});
+      if(review)await execute({...body,confirmedPrompts:review.confirmedPrompts});
     }catch(error){globalThis.AtelierApp.setMessage(error.message,'error');}
     finally{busy=false;globalThis.AtelierApp.updateTextToImageAvailability();render();}
   }
@@ -108,7 +109,11 @@ window.NewImage=(()=>{
   async function refine(method){
     if(busy||globalThis.AtelierApp.activeJobId)return;const source=cards[selected];if(!source?.source)return;
     busy=true;render();
-    try{await execute({runMode:'refine',source:source.source,sourceSha:source.sha256,method},source);}
+    try{
+      const body={runMode:'refine',source:source.source,sourceSha:source.sha256,method};
+      const review=method==='upscale'?{}:await window.PromptConfirmation.review('text-to-image',body,{title:'Hoàn thiện ảnh'});
+      if(review)await execute({...body,confirmedPrompts:review.confirmedPrompts},source);
+    }
     finally{busy=false;render();}
   }
   function restore(state){

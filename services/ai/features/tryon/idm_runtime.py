@@ -28,6 +28,17 @@ def negative_description_for(requested=None):
     return requested.strip()
 
 
+def prompt_steps(category, garment_description=None, garment_negative_description=None):
+    """Describe both IDM-VTON texts: the dressed person and the garment photo."""
+    from services.ai.prompting.confirmation import define
+    description = description_for(category, garment_description)
+    negative = ", ".join(filter(None, [prompt_text('idm.negative'), negative_description_for(garment_negative_description)]))
+    return [
+        define('idm.person', 'Người mặc trang phục', prompt_template('idm.person', description=description), negative),
+        define('idm.garment', 'Ảnh trang phục mẫu', prompt_template('idm.garment', description=description), supports_negative=False),
+    ]
+
+
 def limit_denoising_residency(pipe):
     """Offload the previous denoising UNet before the next garment pass.
 
@@ -140,23 +151,29 @@ def generate(pipe, source, garment, mask, pose, category, call, garment_descript
     def normalized(image):
         array = np.asarray(image.convert("RGB").resize((width, height))).copy()
         return (torch.from_numpy(array).permute(2, 0, 1).float()/127.5-1).unsqueeze(0).to(device=device, dtype=dtype)
-    description = description_for(category, garment_description)
-    negative = prompt_text('idm.negative')
-    requested_negative = negative_description_for(garment_negative_description)
-    if requested_negative:
-        negative += ", " + requested_negative
+    from services.ai.prompting.confirmation import confirmed_steps, current_body, resolve
+    request = current_body()
+    person_step, garment_step = prompt_steps(category, garment_description, garment_negative_description)
+    prompt, negative = resolve(request, person_step)
+    garment_prompt, _ = resolve(request, garment_step)
+    if confirmed_steps(request) is not None:
+        # Confirmed text must reach the encoder whole; CLIP would silently cut it.
+        from services.ai.prompting.limits import validate_prompt_limits
+        validate_prompt_limits(pipe, {'prompt': prompt, 'negative_prompt': negative})
+        validate_prompt_limits(pipe, {'prompt': garment_prompt})
     with torch.inference_mode():
         embeds, neg, pooled, neg_pooled = pipe.encode_prompt(
-            prompt_template('idm.person', description=description), negative_prompt=negative,
+            prompt, negative_prompt=negative,
             do_classifier_free_guidance=True, device=device,
         )
         cloth_embeds, _, _, _ = pipe.encode_prompt(
-            prompt_template('idm.garment', description=description), do_classifier_free_guidance=False, device=device,
+            garment_prompt, do_classifier_free_guidance=False, device=device,
         )
         # Upstream calls this projection before unet.forward, outside the
         # Accelerate hook that normally moves UNet weights onto the GPU.
         pipe.unet.encoder_hid_proj.to(device)
-        result = call(pipe, prompt_embeds=embeds, negative_prompt_embeds=neg,
+        result = call(pipe, _prompt_texts=dict(prompt=prompt, prompt_garment=garment_prompt, negative_prompt=negative),
+                      prompt_embeds=embeds, negative_prompt_embeds=neg,
                       pooled_prompt_embeds=pooled, negative_pooled_prompt_embeds=neg_pooled,
                       text_embeds_cloth=cloth_embeds, cloth=normalized(model_garment), pose_img=normalized(pose),
                       image=model_source, mask_image=model_mask,

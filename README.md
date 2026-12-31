@@ -75,6 +75,10 @@ Màn Prompt có ba phạm vi xuất: **Cấu hình prompt hệ thống**, **Thư
 
 ## Bắt đầu nhanh
 
+### Xác nhận prompt trước khi chạy
+
+Trước mỗi tác vụ có dùng prompt, Studio liệt kê mọi nội dung sẽ gửi tới model để kiểm tra, chỉnh sửa và xác nhận. Nội dung đã sửa chỉ dùng cho lần chạy đó. Xem [danh sách tác vụ, quy tắc và cách hoạt động](docs/PROMPT-CONFIRMATION.md).
+
 ### Biên soạn và kiểm chứng prompt
 
 `promptQuality` trong catalog chứa cấu hình encoder/model, thứ tự các khối, vai trò và độ ưu tiên, quy tắc xung đột, bản nội dung cũ và bộ đối chiếu A/B. Chroma dùng T5; Klein và Qwen-Image dùng Qwen. Giới hạn chuỗi hiện được cấu hình ở 512 token và được kiểm tra cùng tokenizer thực tế; số này không có nghĩa là độ dài không giới hạn. Kiểm tra Qwen tính cả wrapper và phần token mà pipeline loại bỏ trước khi tạo embedding. Các API không cắt âm thầm nội dung prompt theo số ký tự; giới hạn vận chuyển dữ liệu được kiểm tra và báo lỗi riêng.

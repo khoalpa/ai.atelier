@@ -6,6 +6,7 @@ import time
 
 from services.ai.features.makeup import service as makeup
 from services.ai.features.enhancement import service as enhancement
+from services.ai.prompting.confirmation import VERSION, confirmed_steps
 
 SETTING_KEYS=('style','description','plannedDescription','prompt','intensity','renderer','lip','eyeshadow','blush','brow',
               'eyeliner','finish','parts','preserveFeatures','skinSmooth','strengths')
@@ -31,8 +32,25 @@ def validate(body, root):
     return entries
 
 
+def prompt_steps(entries):
+    """List the text of each style that uses the AI renderer."""
+    return [{**makeup.prompt_step(entry['settings']),'id':'style.'+entry['id'],'label':entry['name']}
+            for entry in entries if entry['settings']['renderer']=='ai']
+
+
+def child_confirmation(body, entry):
+    """Hand one style its own confirmed text as the single step of its makeup run."""
+    steps=confirmed_steps(body)
+    if steps is None or entry['settings']['renderer']!='ai':return None
+    key='style.'+entry['id']
+    if key not in steps:raise ValueError('Phong cách này chưa có trong lần xác nhận. Hãy xác nhận lại prompt rồi chạy.')
+    return dict(version=VERSION,steps=dict(main=steps[key]))
+
+
 def run(body, env):
     started=time.perf_counter();entries=validate(body,env['ROOT'])
+    # Reject an incomplete confirmation before rendering any style.
+    confirmations={entry['id']:child_confirmation(body,entry) for entry in entries}
     job=str(body.get('jobId',''))[:80]
     if not job:raise ValueError('Thiếu mã lượt so sánh.')
     active=lambda:env['ensure_job_active'](job)
@@ -67,9 +85,10 @@ def run(body, env):
                 value=round(95*changes.get('completedSteps',0)/max(1,n))
                 entry['progress']=max(entry['progress'],min(95,value))
                 publish(stage='makeup-comparing')
+            confirmed={'confirmedPrompts':confirmations[entry['id']]} if confirmations[entry['id']] else {}
             local={**env,'update_job':update,'persist_job_request':lambda *a:None,'makeup_landmarks':lambda *a:points}
             try:
-                candidate=env.get('makeup_compare_render',makeup.run)({**entry['settings'],**common},local,variant_count=1)
+                candidate=env.get('makeup_compare_render',makeup.run)({**entry['settings'],**common,**confirmed},local,variant_count=1)
                 item={**candidate['results'][0],'comparisonId':entry['id'],'comparisonName':entry['name'],'label':entry['name']}
                 # Retain the same labels when results are reopened from disk.
                 metadata=env['ROOT']/candidate['directory']/'metadata.json'

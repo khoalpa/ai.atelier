@@ -32,6 +32,18 @@ def reconstruct_bare_arms(source, result, person, editable, protected, seed, can
     return result, mask, {"applied": False, "attempted": False, "pixels": pixels, "reason": "arm-repair-model-removed"}
 
 
+def tryon_prompt_steps(body: dict) -> list[dict]:
+    """List every text a try-on may send. CatVTON itself takes images only."""
+    from services.ai.imaging.blending import seam_prompt_step
+    steps = []
+    if str(body.get("modelId") or "catvton") == "idm-vton":
+        from services.ai.features.tryon.idm_runtime import prompt_steps
+        steps += prompt_steps(str(body.get("category", "upper_body")), body.get("garmentDescription") or None, body.get("garmentNegativeDescription"))
+    if body.get("generativeRefine", True):
+        steps.append(seam_prompt_step())
+    return steps
+
+
 @trace_generation
 def tryon(body: dict) -> dict:
     model_id = str(body.get("modelId") or "catvton")
@@ -312,7 +324,12 @@ def tryon(body: dict) -> dict:
         update_job(job_id, stage="generative-seam-refine", seed=best["seed"])
         generative_refine["attempted"] = True
         refine_region = str(body.get("refineRegion", "auto"))
-        refined, refine_mask, refine_pixels = generative_seam_refine(original_source, Image.open(run_dir / best["file"]).convert("RGB"), scoring_mask, best["seed"] + 900000, min(24, steps), refine_region)
+        def on_refine_step(step, total):
+            ensure_job_active(job_id)
+            update_job(job_id, stage="generative-seam-refine", step=step, totalSteps=total)
+        # No more candidates follow. Drop this reference so loading the inpaint model can free the try-on model.
+        pipe = None
+        refined, refine_mask, refine_pixels = generative_seam_refine(original_source, Image.open(run_dir / best["file"]).convert("RGB"), scoring_mask, best["seed"] + 900000, min(24, steps), refine_region, on_refine_step)
         refined = preserve_regions(refined)
         refined_metrics = assess_candidate(refined)
         generative_refine["pixels"] = refine_pixels

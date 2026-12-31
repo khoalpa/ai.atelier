@@ -165,10 +165,32 @@ def preview(body: dict, env: dict) -> dict:
     }
 
 
+def prompt_part_name(spec) -> str:
+    """Name the part from its technical ID; the display label is Vietnamese and never reaches the model."""
+    return " ".join(str(spec["id"]).replace("_", " ").replace("-", " ").split())
+
+
 def _prompt(spec, intent, custom):
     goals = catalog_value('featurePresets', 'anatomy.intents')
     goal = (custom.strip() if intent == 'custom' else goals.get(intent)) or goals['repair']
-    return prompt_template('anatomy.correction', part=spec['label'].lower(), goal=goal)
+    return prompt_template('anatomy.correction', part=prompt_part_name(spec), goal=goal)
+
+
+def prompt_texts(body: dict, spec: dict) -> tuple[str, str]:
+    """Assemble the default texts; the plan and the run share this function."""
+    prompt = _prompt(spec, str(body.get("intent") or "repair"), str(body.get("prompt") or ""))
+    return prompt, ", ".join(filter(None, [str(body.get("negativePrompt") or ""), prompt_text('anatomy.negative')]))
+
+
+def prompt_request(body: dict, root) -> dict:
+    """Describe the inpaint text for a body part that the preview already identified."""
+    part = str(body.get("bodyPart") or "right_hand")
+    parts = _read_parts(root)
+    if part not in parts:
+        raise ValueError("Hãy kiểm tra vùng cần sửa trước khi xem prompt.")
+    prompt, negative = prompt_texts(body, parts[part])
+    return {**body, "taskType": "anatomy-inpaint", "processingMode": "anatomy-inpaint", "fillMode": "anatomy_repair",
+            "prompt": prompt, "negativePrompt": negative}
 
 
 def _review(result_image, env, person_id, source_points, spec, mode):
@@ -219,14 +241,13 @@ def run(body: dict, env: dict) -> dict:
     if expected_hash and expected_hash != plan["sourceSha256"]:
         raise ValueError("Ảnh nguồn đã đổi. Hãy kiểm tra lại vùng giải phẫu trước khi tạo.")
     intent = str(body.get("intent") or "repair")
+    prompt, negative = prompt_texts(body, spec)
     request = {
         **body,
         "taskType": "anatomy-inpaint", "processingMode": "anatomy-inpaint",
         "editableMask": plan["editableMask"], "protectedDetailMask": plan["protectedMask"],
         "removalTarget": "custom", "fillMode": "anatomy_repair",
-        "prompt": _prompt(spec, intent, str(body.get("prompt") or "")),
-        "negativePrompt": ", ".join(filter(None, [str(body.get("negativePrompt") or ""),
-            prompt_text('anatomy.negative')])),
+        "prompt": prompt, "negativePrompt": negative,
         # The shared generative structural pass repairs garment fabric through
         # the Stable Diffusion image/mask_image API. Anatomy uses Qwen ControlNet
         # and its own landmark gate, so a second fabric-oriented pass is unsafe.
@@ -235,7 +256,7 @@ def run(body: dict, env: dict) -> dict:
         "count": max(1, min(4, int(body.get("candidateCount", body.get("count", 2))))),
         "anatomyTrace": {"bodyPart":part, "bodyPartLabel":spec["label"], "personId":plan["personId"],
                          "inferredFromMask":plan.get("inferredFromMask", False), "maskInference":plan.get("maskInference"),
-                         "prompt":_prompt(spec, intent, str(body.get("prompt") or ""))},
+                         "prompt":prompt},
     }
     result = inpaint(request)
     source_points = plan["people"][plan["personId"]]["keypoints"]

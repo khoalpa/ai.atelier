@@ -116,6 +116,9 @@ window.ImageEnhancement = (() => {
     const body={...request,sourceSha256:bodyPlan.sourceSha256,modelId:el('inpaintModelSelect')?.value||'',candidateCount:count,
       seed:globalThis.AtelierApp.seedForRun('inpaintSeed'),steps:Number(el('inpaintSteps')?.value||28),strength:level==='light'?.48:level==='strong'?.68:.58,
       guidance:Number(el('inpaintGuidance')?.value||4.5),maxSide:Number(el('inpaintResolution')?.value||768),structuralRefine:false,autoRetry:false};
+    let review;try{review=await window.PromptConfirmation.review('anatomy-inpaint',{...body,bodyPart:bodyPlan.bodyPart},{title:'Tái tạo cơ thể',watch:()=>[bodyRequest(),el('inpaintModelSelect')?.value]});}
+    catch(error){return globalThis.AtelierApp.setMessage(error.message,'error');}
+    if(!review)return;body.confirmedPrompts=review.confirmedPrompts;
     running=true;const jobId=globalThis.AtelierApp.createJobId('anatomy-inpaint');globalThis.AtelierApp.setActiveJob(jobId);sync();let success=false,errorText='';
     try{const response=await fetch('/api/anatomy-inpaint',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,jobId})}),result=await response.json();if(!response.ok||!result.ok)throw Error(result.error||'Không thể tái tạo cơ thể.');success=true;globalThis.AtelierApp.currentRunDirectory=result.directory;const passed=result.results.filter(item=>item.anatomyReview?.passed);el('resultsGrid').innerHTML=`<article class="result-card"><img src="${globalThis.AtelierApp.current.url}" alt="Ảnh gốc"><p>Ảnh gốc</p></article>`+(passed.length?passed.map(item=>`<article class="result-card"><img src="${item.image}" alt="${globalThis.AtelierApp.escapeHtml(result.bodyPartLabel)} seed ${item.seed}"><p>${globalThis.AtelierApp.escapeHtml(result.bodyPartLabel)} · seed ${item.seed}<br>Điểm giải phẫu ${Number(item.anatomyReview.score||0).toFixed(0)}/${item.anatomyReview.threshold||'—'} · đã vượt cổng kiểm tra</p><button data-seed="${item.seed}">Chọn làm kết quả chính</button></article>`).join(''):'<article class="result-card"><p>Không có phương án nào vượt kiểm tra giải phẫu. Hãy thu gọn vùng tô quanh đúng chi hoặc dùng mục Tư thế & cơ thể.</p></article>');
       for(const button of el('resultsGrid').querySelectorAll('[data-seed]'))button.onclick=()=>globalThis.AtelierApp.selectPrimary(Number(button.dataset.seed),button);
@@ -131,6 +134,11 @@ window.ImageEnhancement = (() => {
     const residueSignature=residueMode()?JSON.stringify({...request,preview:false}):null;
     if(residueSignature&&!preview&&residueSignature!==residuePreview)return run(true);
     if(!serviceReady()||!modelReady())return globalThis.AtelierApp.setMessage(el('enhanceStatus').textContent,'error');
+    if(request.method==='skin-ai'){
+      let review;try{review=await window.PromptConfirmation.review('enhance',request,{title:'Sửa da bằng AI',preview,watch:()=>payload(preview)});}
+      catch(error){return globalThis.AtelierApp.setMessage(error.message,'error');}
+      if(!review)return;request.confirmedPrompts=review.confirmedPrompts;
+    }
     running=true;const jobId=globalThis.AtelierApp.createJobId('enhance');globalThis.AtelierApp.setActiveJob(jobId);sync();let success=false,errorText='';
     try{
       const response=await fetch('/api/enhance',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...request,jobId})});

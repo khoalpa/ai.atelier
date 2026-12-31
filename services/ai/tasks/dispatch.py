@@ -3,6 +3,7 @@ from services.ai.runtime import metadata
 from services.ai.runtime.configuration import JOBS_DIR
 from services.ai.runtime.factory import task_context
 from services.ai.runtime.jobs import update_job
+from services.ai.runtime.tracing import run_traced
 from services.ai.tasks.generate import chroma_generate, qwen_depth_generate, sd35_conditioned_generate, sdxl_conditioned_generate
 from services.ai.tasks.inpaint import inpaint
 from services.ai.tasks.outpaint import outpaint
@@ -23,7 +24,7 @@ def dispatch_generation(route, body):
     if route == '/qwen-depth-generate': return qwen_depth_generate(body)
     if route == '/enhance':
         from services.ai.features.enhancement.service import enhance
-        return enhance(body, task_context())
+        return run_traced(enhance, body, task_context())
     if route in ('/character-render', '/character-regenerate'):
         from services.ai.features.character.service import run
         from services.ai.features.character.workflow import regenerate
@@ -33,7 +34,7 @@ def dispatch_generation(route, body):
             from services.ai.features.makeup.comparison import run
         else:
             from services.ai.features.makeup.service import run
-        return run(body, task_context())
+        return run_traced(run, body, task_context())
     raise ValueError('Loại tác vụ không được hỗ trợ.')
 
 
@@ -61,11 +62,11 @@ def resume_job(body: dict) -> dict:
         else:
             from services.ai.features.makeup.service import run
         update_job(job_id, cancelRequested=False, status="running", error=None, results=[])
-        return run(request, task_context())
+        return run_traced(run, request, task_context())
     if task_type == "enhance":
         from services.ai.features.enhancement.service import enhance
         update_job(job_id, cancelRequested=False, status="running", error=None, results=[])
-        return enhance(request, task_context())
+        return run_traced(enhance, request, task_context())
     if task_type == "outpaint":
         update_job(job_id, cancelRequested=False, status="running", error=None)
         return outpaint(request)

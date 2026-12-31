@@ -166,6 +166,7 @@ with patch.dict(os.environ, ATELIER_OUTPAINT_MAX_PIXELS='100'):
 tree = ast.parse(read_source(ROOT/'ai_service.py', encoding='utf-8'))
 runner = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'outpaint')
 runner.decorator_list = []
+prompt_steps = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'outpaint_prompt_steps')
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
     source.save(root/'source.png')
@@ -201,7 +202,7 @@ with tempfile.TemporaryDirectory() as folder:
     namespace['metadata']=metadata
     __import__('services.ai.features.outpaint.quality',fromlist=['final_seam_review']).final_seam_review=lambda image,geometry:dict(
         status='unverified',sides={},message='Test result',method='final-multiscale-seam-v2')
-    exec(compile(ast.Module(body=[runner],type_ignores=[]),str(ROOT/'ai_service.py'),'exec'), namespace)
+    exec(compile(ast.Module(body=[prompt_steps,runner],type_ignores=[]),str(ROOT/'ai_service.py'),'exec'), namespace)
     body = dict(jobId='test',sampleId='source.png',width=180,height=120,left=30,top=20,count=2)
     response = namespace['outpaint'](body)
     assert response['ok'] and len(response['results']) == 2

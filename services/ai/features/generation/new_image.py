@@ -77,6 +77,7 @@ def text(value, label, empty=True):
 
 
 def plan(body, model_path, model_id):
+    from services.ai.prompting.confirmation import define, resolve
     profile = model_profile(model_path, model_id)
     prompt = text(body.get('prompt', ''), 'Mô tả ảnh', False)
     framing = body.get('framing', 'as-described')
@@ -109,9 +110,11 @@ def plan(body, model_path, model_id):
     slg = body.get('skipLayerGuidance', False)
     if not isinstance(slg, bool) or (slg and not profile['supportsSLG']):
         raise ValueError('Hỗ trợ cấu trúc chỉ dùng cho SD3.5.')
-    inputs = {'prompt': [effective_prompt]}
+    main = define('main', 'Mô tả ảnh', effective_prompt, negative, supports_negative=profile['supportsNegative'])
+    sent_prompt, sent_negative = resolve(body, main)
+    inputs = {'prompt': [sent_prompt]}
     if profile['supportsNegative']:
-        inputs['negative_prompt'] = [negative]
+        inputs['negative_prompt'] = [sent_negative]
     if profile['family'] in ('klein', 'chroma'):
         inputs['max_sequence_length'] = profile['encoderPolicy']['maxSequenceLength']
     encoders, errors = [], []
@@ -147,6 +150,57 @@ def plan(body, model_path, model_id):
             'errors': errors, 'warnings': warnings, 'inputs': inputs, 'prompt': prompt, 'negativePrompt': negative,
             'settings': {'modelId': model_id, 'quality': quality, 'width': width, 'height': height, 'framing': framing,
                          'steps': steps, 'guidance': guidance, 'seed': seed, 'count': count, 'skipLayerGuidance': slg, **quality_options}}
+
+
+def retry_steps(request, prepared, model_path, model_id):
+    """Fallback texts for SD3.5 shape retries, keyed by attempt and by whether the view was wrong."""
+    kind = prepared['settings'].get('geometrySubject')
+    if not kind:
+        return {}
+    from services.ai.prompting.confirmation import define
+    from .geometry import oblique, retry_hint, retry_negative
+    prompt, negative = prepared['prompt'], prepared['negativePrompt']
+    turned = kind in ('chair', 'glasses') and oblique(prompt)
+    original = {k: v for k, v in request.items() if k != 'confirmedPrompts'}
+    steps, seen = {}, {}
+    for attempt in (1, 2):
+        hint = retry_hint(kind, prompt, attempt)
+        for view in ((True,) if turned and kind == 'glasses' else (False, True) if turned else (False,)):
+            wording = f'{hint} {prompt}' if view else f'{prompt} {hint}'
+            avoid = ', '.join(filter(None, [negative, retry_negative(kind)])) if view else negative
+            try:
+                alternate = plan({**original, 'prompt': wording, 'negativePrompt': avoid}, model_path, model_id)
+            except ValueError:
+                continue
+            if not alternate['valid']:
+                continue
+            inputs = alternate['inputs']
+            text = inputs['prompt'][0], inputs.get('negative_prompt', [''])[0]
+            if text not in seen:
+                name = f'retry.{attempt}' + ('.view' if view else '')
+                seen[text] = define(name, f'Thử lại do lỗi hình dáng ({len(seen) + 1})', *text,
+                                    condition='Chỉ dùng khi ảnh vừa tạo ' + ('sai góc nhìn.' if view else 'có lỗi hình dáng.'),
+                                    supports_negative=prepared['profile']['supportsNegative'])
+            steps[attempt, view] = seen[text]
+    return steps
+
+
+def refine_request(outputs, body):
+    """Rebuild the request of a saved result for a finishing pass."""
+    source, parent = source_result(outputs, body.get('source'), body.get('sourceSha'))
+    method = body.get('method', 'upscale')
+    if method not in ('upscale', 'detail'):
+        raise ValueError('Cách hoàn thiện không hợp lệ.')
+    # The finishing pass has its own confirmation; never reuse the one saved with the source.
+    request = {k: v for k, v in parent['request'].items() if k != 'confirmedPrompts'}
+    request.update(seed=parent['seed'], count=1, skipLayerGuidance=False)
+    if body.get('confirmedPrompts') is not None:
+        request['confirmedPrompts'] = body['confirmedPrompts']
+    if method == 'detail':
+        if parent.get('family') not in ('sd35', 'sdxl'):
+            raise ValueError('Model này hỗ trợ phóng lớn giữ bố cục. Dùng Chỉnh sửa tiếp để sửa từng vùng.')
+        request.update(steps=40)
+    return source, parent, method, request
 
 
 def source_result(outputs, name, expected_sha):
@@ -209,15 +263,7 @@ def generate(body, env):
     source, parent, method = None, None, 'generate'
     request = dict(body)
     if mode == 'refine':
-        source, parent = source_result(env['OUTPUTS'], body.get('source'), body.get('sourceSha'))
-        method = body.get('method', 'upscale')
-        if method not in ('upscale', 'detail'):
-            raise ValueError('Cách hoàn thiện không hợp lệ.')
-        request = {**parent['request'], 'seed': parent['seed'], 'count': 1, 'skipLayerGuidance': False}
-        if method == 'detail':
-            if parent.get('family') not in ('sd35', 'sdxl'):
-                raise ValueError('Model này hỗ trợ phóng lớn giữ bố cục. Dùng Chỉnh sửa tiếp để sửa từng vùng.')
-            request.update(steps=40)
+        source, parent, method, request = refine_request(env['OUTPUTS'], body)
     model_id = str(request.get('modelId') or 'flux-2-klein-4b')
     model_path = env['CHROMA_ROOT'] if model_id == 'flux-chroma1-hd' else env['text_to_image_model_path'](model_id)
     saved = {}
@@ -269,6 +315,8 @@ def generate(body, env):
     # timestamp. Never let a refinement overwrite its source image.
     import uuid
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ') + '-' + uuid.uuid4().hex[:12]
+    from services.ai.prompting.confirmation import resolve
+    fallbacks = retry_steps(request, prepared, model_path, model_id) if method == 'generate' else {}
     results, inference_started = [], time.perf_counter()
     reusable = {}
     for item in saved.get('results', []):
@@ -332,26 +380,20 @@ def generate(body, env):
                 attempts = []
                 best = None
                 if kind:
-                    from .geometry import check, retry_hint, retry_negative, oblique
+                    from .geometry import check
                 for attempt in range(3 if kind else 1):
                     active(job_id)
                     inputs = prepared['inputs']
                     if attempt:
                         retries += 1
                         seed = (initial_seed + attempt*104729) % (MAX_SEED+1)
-                        try:
-                            hint = retry_hint(kind,prepared['prompt'],attempt)
-                            wording = prepared['prompt']+' '+hint
-                            avoid = prepared['negativePrompt']
-                            if kind in ('chair','glasses') and oblique(prepared['prompt']):
-                                if kind=='glasses' or 'front-view' in attempts[0]['issues']:
-                                    wording = hint+' '+prepared['prompt']
-                                    avoid = ', '.join(filter(None,[avoid,retry_negative(kind)]))
-                            alternate = plan({**request,'prompt':wording,'negativePrompt':avoid},model_path,model_id)
-                        except ValueError:
-                            alternate = None
-                        if alternate and alternate['valid']:
-                            inputs = alternate['inputs']
+                        view = kind == 'glasses' or 'front-view' in attempts[0]['issues']
+                        fallback = fallbacks.get((attempt, view)) or fallbacks.get((attempt, False))
+                        if fallback:
+                            wording, avoid = resolve(request, fallback)
+                            inputs = {**inputs, 'prompt': [wording]}
+                            if profile['supportsNegative']:
+                                inputs['negative_prompt'] = [avoid]
                         variant_started = time.perf_counter()
                         update(job_id,stage='text-generating',seed=seed,currentStep=0,
                                totalWorkSteps=(cfg['count']+retries)*total_steps,
