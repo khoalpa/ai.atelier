@@ -30,52 +30,6 @@ async function save() {
   }
 }
 
-function reviewGenerationPrompts(initial,request={}){
-  const dialog=deps.$('generationPromptDialog'),form=deps.$('generationPromptForm'),positive=deps.$('generationPrompt'),negative=deps.$('generationNegativePrompt');
-  const panel=deps.$('generationEncoderPrompts');
-  const label=request.fillMode&&deps.$('inpaintFillMode').selectedOptions?.[0]?.textContent;
-  deps.$('generationPromptTitle').textContent=label?'Xác nhận prompt · '+label:'Xác nhận prompt tổng hợp';
-  let revision=0,timer,closed=false;
-  const render=(result)=>{
-    if(result.encoders?.length)negative.disabled=result.encoders.every(encoder=>encoder.negativeTokens==null);
-    const safe=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-    panel.innerHTML=(result.encoders||[]).map(encoder=>`<article class="encoder-prompt encoder-${encoder.kind==='t5'?'t5':'clip'}"><strong>${safe(encoder.name)} · ${safe(encoder.tokens)} / ${safe(encoder.limit)} token${encoder.tokens>encoder.limit?' · Vượt giới hạn':''}</strong><pre>${safe(encoder.prompt)}</pre><small>${encoder.negativeTokens==null?'Model không dùng negative prompt':`Negative prompt: ${safe(encoder.negativeTokens)} / ${safe(encoder.limit)} token${encoder.negativeTokens>encoder.limit?' · Vượt giới hạn':''}`}</small></article>`).join('');
-    if(result.tokenError)panel.textContent=result.tokenError;
-  };
-  const refresh=()=>{
-    const version=++revision;clearTimeout(timer);panel.textContent='Đang cập nhật token…';
-    timer=setTimeout(async()=>{
-      try{
-        const response=await fetch('/api/inpaint-prompts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...request,confirmedPrompts:{prompt:positive.value,negativePrompt:negative.value}})});
-        const result=await response.json();if(!response.ok||!result.ok)throw new Error();
-        if(!closed&&version===revision)render(result);
-      }catch{if(!closed&&version===revision)panel.textContent='Chưa xác định được số token. Hãy kiểm tra nội dung prompt và tokenizer của model.';}
-    },300);
-  };
-  const reset=()=>{++revision;clearTimeout(timer);positive.value=initial.prompt;negative.value=initial.negativePrompt;positive.setCustomValidity('');render(initial);};
-  reset();
-  return new Promise((resolve)=>{
-    const close=()=>dialog.close();
-    const submit=(event)=>{
-      event.preventDefault();
-      if(!positive.value.trim()){positive.setCustomValidity('Hãy nhập prompt trước khi xác nhận.');positive.reportValidity();return;}
-      dialog.returnValue='confirmed';dialog.close();
-    };
-    const clearValidity=()=>{positive.setCustomValidity('');refresh();};
-    const finished=()=>{
-      closed=true;++revision;clearTimeout(timer);negative.removeEventListener('input',refresh);
-      form.removeEventListener('submit',submit);positive.removeEventListener('input',clearValidity);
-      for(const id of ['cancelGenerationPrompt','backGenerationPrompt'])deps.$(id).removeEventListener('click',close);
-      deps.$('resetGenerationPrompt').removeEventListener('click',reset);
-      resolve(dialog.returnValue==='confirmed'?{prompt:positive.value,negativePrompt:negative.value}:null);
-    };
-    dialog.returnValue='';
-    dialog.addEventListener('close',finished,{once:true});form.addEventListener('submit',submit);positive.addEventListener('input',clearValidity);negative.addEventListener('input',refresh);
-    for(const id of ['cancelGenerationPrompt','backGenerationPrompt'])deps.$(id).addEventListener('click',close);
-    deps.$('resetGenerationPrompt').addEventListener('click',reset);dialog.showModal();positive.focus();
-  });
-}
-
 function matchInnerFabric(pixels, mask, width, height, target=null, strength=1, onSample=()=>{}, effect="fabric", smoothing=0) {
   const auto=!target;
   if(auto){
@@ -320,28 +274,20 @@ async function runInpaint() {
   }
   const inputSource=deps.current, originalImage=deps.sourceImage;
   const originalVersion=deps.history?.at(-1);
-  let confirmedPrompts;
+  let confirmedPrompts,confirmedText;
   inpaintPromptReviewPending=true;
   try{
     if(request.removalEngine!=='locked'||request.adaptiveRetry||request.tileRemoval||request.adaptiveMemory){
       const health=await fetch('/api/system-check',{cache:'no-store'}).then(r=>r.json());
       if(!(health.objectRemovalVersion>=36))throw Error('Dịch vụ AI chưa nạp Xóa vật thể V3.6. Khi hàng đợi rảnh, hãy khởi động lại dịch vụ AI.');
     }
-    if(useModel&&!quickRemoval&&!restorePerson){
-      const preservation=deps.$('inpaintPreservationPrompt').value.trim();
-      const prompt=[request.prompt.trim(),request.fillInstruction,preservation].filter(Boolean).join('\n');
-      const {modelId,fillMode,fillInstruction,removalPreset,removalTarget,forbiddenReplacement,negativePrompt}=request;
-      const preview={modelId,fillMode,fillInstruction,removalPreset,removalTarget,forbiddenReplacement,negativePrompt,previewPrompt:prompt};
-      const response=await fetch('/api/inpaint-prompts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(preview)});
-      const result=await response.json();
-      if(!response.ok||!result.ok)throw new Error(result.error||'Không thể tổng hợp prompt');
-      if(result.prompt!==prompt||typeof result.negativePrompt!=='string'||fill.value!==request.fillMode)
-        throw Error('Hướng dẫn lấp vùng xóa đã thay đổi. Hãy tải lại Studio và kiểm tra trước khi chạy.');
-      confirmedPrompts=await reviewGenerationPrompts(result,{modelId:request.modelId,fillMode:request.fillMode,fillInstruction:request.fillInstruction});
-      if(!confirmedPrompts)return;
-      request.promptEdited=confirmedPrompts.prompt!==result.prompt||
-        confirmedPrompts.negativePrompt!==result.negativePrompt;
-      Object.assign(request,confirmedPrompts);
+    if(useModel&&!quickRemoval){
+      if(!restorePerson)request.previewPrompt=[request.prompt.trim(),request.fillInstruction,deps.$('inpaintPreservationPrompt').value.trim()].filter(Boolean).join('\n');
+      const review=await globalThis.PromptConfirmation.review('inpaint',request,{title:fill.selectedOptions?.[0]?.textContent||'Xóa vật thể',
+        watch:()=>[deps.$('inpaintModelSelect').value,deps.binaryMaskDataUrl(false),deps.binaryMaskDataUrl(false,true)]});
+      if(!review)return;
+      ({confirmedPrompts}=review);confirmedText=confirmedPrompts?.steps.main;
+      if(confirmedText&&!restorePerson){request.promptEdited=review.edited;Object.assign(request,confirmedText);}
     }
     if(fill.value!==request.fillMode||selectedObject.value!==deps.$('accessoryPreset').selectedOptions[0]?.value||
        (request.fillInstruction&&(instruction.value.trim()!==request.fillInstruction||deps.studioResultInstructionsDirty())))
@@ -354,7 +300,7 @@ async function runInpaint() {
   deps.setMessage('Đang kiểm tra ảnh và chuẩn bị Inpainting…');
   const wasDisabled=fill.disabled;
   fill.dataset.runningMode=request.fillMode;
-  fill.dataset.runningPrompt=confirmedPrompts?.prompt??instruction.value;
+  fill.dataset.runningPrompt=confirmedText?.prompt??instruction.value;
   fill.disabled=true;
   deps.showStudioResultInstructions();
   const jobId=deps.createJobId('inpaint');deps.setActiveJob(jobId);let jobSucceeded=false,jobError='';
@@ -407,7 +353,6 @@ async function runInpaint() {
 }
 return {bindings:{get save(){return save;},set save(value){save=value;},
 get inpaintPromptReviewPending(){return inpaintPromptReviewPending;},set inpaintPromptReviewPending(value){inpaintPromptReviewPending=value;},
-get reviewGenerationPrompts(){return reviewGenerationPrompts;},set reviewGenerationPrompts(value){reviewGenerationPrompts=value;},
 get runInpaint(){return runInpaint;},set runInpaint(value){runInpaint=value;}},steps:[
 function initialize(){
 (inpaintPromptReviewPending = false);

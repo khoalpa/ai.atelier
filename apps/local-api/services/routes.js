@@ -267,6 +267,7 @@ async function handleRequest(req, res) {
   if (req.method === 'POST' && pathname === '/api/anatomy-inpaint') return deps.proxyToAi(req,res,'/anatomy-inpaint',30*1024*1024);
   if (req.method === 'POST' && pathname === '/api/clothing-preview') return deps.proxyToAi(req,res,'/clothing-preview',2*1024*1024);
   if (req.method === 'POST' && pathname === '/api/inpaint-prompts') return deps.proxyToAi(req,res,'/inpaint-prompts',30*1024*1024);
+  if (req.method === 'POST' && pathname === '/api/prompt-plan') return deps.proxyToAi(req,res,'/prompt-plan',30*1024*1024);
   if (req.method === 'POST' && pathname === '/api/qwen-depth-generate') return deps.proxyToAi(req,res,'/qwen-depth-generate',30*1024*1024);
   if (req.method === 'POST' && pathname === '/api/lora-configure') return deps.proxyToAi(req,res,'/lora-configure');
   if (req.method === 'POST' && pathname === '/api/lora-ab-test') return deps.proxyToAi(req,res,'/lora-ab-test',30*1024*1024);

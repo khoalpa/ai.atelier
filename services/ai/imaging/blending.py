@@ -317,6 +317,22 @@ def detect_core_structural_artifacts(image: Image.Image, hard_mask: Image.Image,
     }
 
 
+def structural_prompt_step() -> dict:
+    from services.ai.prompting.confirmation import define
+    return define('structural', 'Sửa lỗi cấu trúc vải',
+                  prompt_text('generative_core_structural_refine.continuous_coherent_woven_garment_fabric_natural_folds'),
+                  prompt_text('generative_core_structural_refine.zipper_isolated_buttons_vertical_scratch_tear_stain'),
+                  condition='Chỉ chạy khi phát hiện lỗi cấu trúc trong vùng vừa tạo.')
+
+
+def seam_prompt_step() -> dict:
+    from services.ai.prompting.confirmation import define
+    return define('seam', 'Sửa đường biên trang phục',
+                  prompt_text('generative_seam_refine.repair_the_garment_seam_only_coherent_fabric'),
+                  prompt_text('generative_seam_refine.changed_face_changed_body_exposed_skin_distorted'),
+                  condition='Chỉ chạy khi đường biên chưa đạt.')
+
+
 def generative_core_structural_refine(image: Image.Image, hard_mask: Image.Image, seed: int, steps: int, edge_feather: int = 12):
     """Resynthesize only detected core defects and softly composite the small repaired region."""
     defect_mask, metrics = detect_core_structural_artifacts(image, hard_mask, edge_feather)
@@ -329,11 +345,12 @@ def generative_core_structural_refine(image: Image.Image, hard_mask: Image.Image
     width = max(64, round(image.width * scale / 64) * 64)
     height = max(64, round(image.height * scale / 64) * 64)
     generator = torch.Generator(device="cpu").manual_seed(seed + 700000)
+    from services.ai.prompting.confirmation import current_body, resolve
+    prompt, negative = resolve(current_body(), structural_prompt_step())
     pipe = load_inpaint_pipe()
     with torch.inference_mode():
         generated = traced_pipeline_call(pipe,
-            prompt=prompt_text('generative_core_structural_refine.continuous_coherent_woven_garment_fabric_natural_folds'),
-            negative_prompt=prompt_text('generative_core_structural_refine.zipper_isolated_buttons_vertical_scratch_tear_stain'),
+            prompt=prompt, negative_prompt=negative,
             image=image.resize((width, height), Image.Resampling.LANCZOS),
             mask_image=refine_mask.resize((width, height), Image.Resampling.NEAREST),
             height=height, width=width, padding_mask_crop=96, strength=0.48,
@@ -390,8 +407,36 @@ def repair_local_seams(source: Image.Image, result: Image.Image, hard_mask: Imag
     return output, Image.fromarray(artifacts, mode="L"), int((artifacts > 0).sum())
 
 
-def generative_seam_refine(source: Image.Image, result: Image.Image, hard_mask: Image.Image, seed: int, steps: int, region: str = "auto"):
-    """Use SD3.5 only on a narrow anomalous garment boundary band."""
+def _qwen_seam_patch(pipe, image, mask, *, prompt, negative, steps, generator, on_step=None, padding=64, max_side=768):
+    """Regenerate the masked band in a padded crop, the way Qwen ControlNet Inpainting expects it."""
+    from services.ai.features.object_removal.service import prepare_region, restore_region
+    left, top, right, bottom = mask.getbbox()
+    box = (max(0, left - padding), max(0, top - padding), min(image.width, right + padding), min(image.height, bottom + padding))
+    patch, selection, size = prepare_region(image, mask, box, max_side, erase_conditioning=False)
+    # Qwen blacks out masked pixels, then samples the mask once per latent cell.
+    # Fill whole cells so a thin band is neither skipped nor left partly black;
+    # the caller still composites only the original band.
+    cell = 16
+    cells = np.asarray(selection).reshape(selection.height // cell, cell, selection.width // cell, cell).max(axis=(1, 3))
+    selection = Image.fromarray(np.kron(cells, np.ones((cell, cell), np.uint8)))
+
+    def step_end(pipeline, index, timestep, callback_kwargs):
+        if on_step:
+            on_step(index + 1, steps)
+        return callback_kwargs
+    generated = traced_pipeline_call(pipe,
+        prompt=prompt, negative_prompt=negative, control_image=patch, control_mask=selection,
+        height=patch.height, width=patch.width, num_inference_steps=steps, true_cfg_scale=4.0,
+        controlnet_conditioning_scale=1.0, generator=generator,
+        callback_on_step_end=step_end, callback_on_step_end_tensor_inputs=["latents"],
+    ).images[0]
+    output = image.copy()
+    output.paste(restore_region(generated, box, size), box[:2])
+    return output
+
+
+def generative_seam_refine(source: Image.Image, result: Image.Image, hard_mask: Image.Image, seed: int, steps: int, region: str = "auto", on_step=None):
+    """Regenerate only a narrow anomalous garment boundary band with the configured inpaint model."""
     _, defect_mask, defect_pixels = repair_local_seams(source, result, hard_mask)
     if defect_pixels < 32:
         return result, defect_mask, defect_pixels
@@ -414,20 +459,26 @@ def generative_seam_refine(source: Image.Image, result: Image.Image, hard_mask: 
     if defect_pixels < 32:
         return result, refine_mask, defect_pixels
     blend_mask = refine_mask.filter(ImageFilter.GaussianBlur(2.0))
+    steps = max(12, min(30, steps))
     max_side = 768
     scale = min(max_side / max(result.size), 1.0)
     width = max(64, round(result.width * scale / 64) * 64)
     height = max(64, round(result.height * scale / 64) * 64)
+    from services.ai.prompting.confirmation import current_body, resolve
+    prompt, negative = resolve(current_body(), seam_prompt_step())
     pipe = load_inpaint_pipe()
     generator = torch.Generator(device="cpu").manual_seed(seed)
     with torch.inference_mode():
-        generated = traced_pipeline_call(pipe,
-            prompt=prompt_text('generative_seam_refine.repair_the_garment_seam_only_coherent_fabric'),
-            negative_prompt=prompt_text('generative_seam_refine.changed_face_changed_body_exposed_skin_distorted'),
-            image=result.resize((width, height), Image.Resampling.LANCZOS),
-            mask_image=refine_mask.resize((width, height), Image.Resampling.NEAREST),
-            height=height, width=width, padding_mask_crop=64, strength=0.55,
-            num_inference_steps=max(12, min(30, steps)), guidance_scale=4.0, generator=generator,
-        ).images[0]
+        if getattr(pipe, "_atelier_architecture", "") == "qwen-image-controlnet-inpaint":
+            generated = _qwen_seam_patch(pipe, result, refine_mask, prompt=prompt, negative=negative,
+                                         steps=steps, generator=generator, on_step=on_step)
+        else:
+            generated = traced_pipeline_call(pipe,
+                prompt=prompt, negative_prompt=negative,
+                image=result.resize((width, height), Image.Resampling.LANCZOS),
+                mask_image=refine_mask.resize((width, height), Image.Resampling.NEAREST),
+                height=height, width=width, padding_mask_crop=64, strength=0.55,
+                num_inference_steps=steps, guidance_scale=4.0, generator=generator,
+            ).images[0]
     generated = generated.resize(result.size, Image.Resampling.LANCZOS)
     return Image.composite(generated, result, blend_mask), refine_mask, defect_pixels

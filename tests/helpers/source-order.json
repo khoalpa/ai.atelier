@@ -630,9 +630,6 @@
       ]
     },
     {
-      "fn": "reviewGenerationPrompts"
-    },
-    {
       "fn": "runInpaint"
     },
     {
@@ -959,6 +956,9 @@
     },
     {
       "fn": "tryonQualityFeedback"
+    },
+    {
+      "fn": "reviewTryon"
     },
     {
       "fn": "runTryon"

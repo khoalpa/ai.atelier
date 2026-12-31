@@ -230,9 +230,19 @@ async function runOutpaint(){
   const request={...g,sampleId:globalThis.AtelierApp.current.id,modelId:globalThis.AtelierApp.$('outpaintModel').value,prompt:globalThis.AtelierApp.$('outpaintPrompt').value,negativePrompt:globalThis.AtelierApp.$('outpaintNegative').value,preserveOriginal:globalThis.AtelierApp.$('outpaintPreserve').checked,overlap:Number(globalThis.AtelierApp.$('outpaintOverlap').value),seed:Number(globalThis.AtelierApp.$('outpaintSeed').value),steps:Number(globalThis.AtelierApp.$('outpaintSteps').value),guidance:Number(globalThis.AtelierApp.$('outpaintGuidance').value),maxSide:Number(globalThis.AtelierApp.$('outpaintResolution').value),count:Number(globalThis.AtelierApp.$('outpaintCount').value),detailPass:globalThis.AtelierApp.$('outpaintDetail').checked,materialRefine:globalThis.AtelierApp.$('outpaintDetail').checked&&globalThis.AtelierApp.$('outpaintMaterialRefine').checked,sourceEnhance:globalThis.AtelierApp.$('outpaintSourceEnhance').checked,seamRepair:globalThis.AtelierApp.$('outpaintSeamRepair').checked,backgroundContinuity:globalThis.AtelierApp.$('outpaintBackgroundContinuity').checked,seamWidth:Number(globalThis.AtelierApp.$('outpaintSeamWidth').value),protectedDetailMask:globalThis.AtelierApp.binaryMaskDataUrl(false,true,true),runMode:globalThis.AtelierApp.$('outpaintChooseLayout').checked?'layout':'complete'};
   await submitOutpaint(request,globalThis.AtelierApp.current.id);
 }
-async function submitOutpaint(request,sourceId){
+async function submitOutpaint(input,sourceId){
   if(!outpaintServiceReady)return globalThis.AtelierApp.setMessage('Phiên AI chưa nạp bản mới; hãy mở phiên đã nâng cấp hoặc khởi động lại ứng dụng.','error');
   if(globalThis.AtelierApp.activeJobId||globalThis.AtelierApp.inpaintPromptReviewPending||descriptionTryonRunning)return globalThis.AtelierApp.setMessage('Hãy hoàn tất tác vụ hiện tại.','error');
+  // Finishing a layout is a new run with its own texts, so it never inherits an older confirmation.
+  const {confirmedPrompts:previous,promptEdited,...request}=input,finishing=request.runMode==='refine';
+  let review;
+  try{
+    review=await window.PromptConfirmation.review('outpaint',request,{title:finishing?'Hoàn thiện bố cục':'Mở rộng ảnh',
+      note:finishing&&previous&&promptEdited?'Bạn đã sửa prompt khi tạo bố cục này. Nội dung dưới đây dựng từ mô tả ban đầu, hãy chỉnh cho khớp.':'',
+      watch:()=>[globalThis.AtelierApp.current?.id,globalThis.AtelierApp.binaryMaskDataUrl(false,true,true)]});
+  }catch(error){return globalThis.AtelierApp.setMessage(error.message,'error');}
+  if(!review)return;
+  Object.assign(request,{confirmedPrompts:review.confirmedPrompts,promptEdited:review.edited});
   const jobId=globalThis.AtelierApp.createJobId('outpaint');
   globalThis.AtelierApp.setActiveJob(jobId);let succeeded=false,jobError='';
   try{

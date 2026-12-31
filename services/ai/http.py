@@ -15,6 +15,7 @@ from services.ai.models.pipelines import birefnet_mask, chroma_status, configure
 from services.ai.runtime.configuration import APP_VERSION, INPAINT_MODEL, MODEL_VARIANT, PORT, POSE_MODEL, ROOT, SERVICE_STARTED_AT, SOURCE_REVISION, device, inference_lock, service_lifecycle
 from services.ai.runtime.factory import execution_journal, task_context
 from services.ai.runtime.jobs import job_health, job_lock, jobs, update_job
+from services.ai.runtime.tracing import run_traced
 from services.ai.tasks.benchmarks import benchmark, catvton_color_audit, catvton_dedicated_mask_matrix, catvton_geometry_audit, catvton_reference_matrix, catvton_retry_matrix, effective_step_matrix, hybrid_tryon_compare, lora_ab_matrix, lora_ab_test, lora_strength_matrix, qualify_product_reference, regression_audit, structural_refine_matrix, texture_recovery_matrix
 from services.ai.tasks.dispatch import resume_job
 from services.ai.tasks.generate import chroma_generate, chroma_smoke, new_image_plan, qwen_depth_generate, sd35_conditioned_generate, sdxl_conditioned_generate
@@ -27,7 +28,7 @@ def serialized_inference(function):
     @wraps(function)
     def wrapped(self):
         # Control requests must remain responsive while inference holds the lock.
-        if self.path in ("/catalog-token-preview", "/prepare-restart", "/cancel-restart", "/cancel-job", "/job-status", "/inpaint-prompts", "/new-image-plan"):
+        if self.path in ("/catalog-token-preview", "/prepare-restart", "/cancel-restart", "/cancel-job", "/job-status", "/inpaint-prompts", "/prompt-plan", "/new-image-plan"):
             return function(self)
         try:
             with service_lifecycle.request():
@@ -63,6 +64,7 @@ class Handler(BaseHTTPRequestHandler):
                 "objectRemovalVersion": 36,
                 "outpaintVersion": 2,
                 "newImageVersion": 2,
+                "promptPlanVersion": 1,
                 "enhanceVersion": 1,
                 "characterVersion": 1,
                 "manualCutoutVersion": 1, "version": APP_VERSION, "lifecycleVersion": 1, **service_lifecycle.status(),
@@ -98,12 +100,12 @@ class Handler(BaseHTTPRequestHandler):
     @trusted_request(PORT)
     @serialized_inference
     def do_POST(self):
-        if self.path not in ("/catalog-token-preview", "/prepare-restart", "/cancel-restart", "/manual-cutout", "/character-regenerate", "/character-analyze", "/character-preview", "/character-render", "/anatomy-preview", "/anatomy-inpaint", "/makeup-compare", "/makeup-reference", "/makeup", "/makeup-analyze", "/enhance", "/new-image-plan", "/sd35-conditioned-generate", "/outpaint", "/clothing-preview", "/inpaint-prompts", "/segment", "/analyze-people", "/auto-mask", "/preprocess-garment", "/validate-product-reference", "/qualify-product-reference", "/normalize-garment-reference", "/catvton-reference-matrix", "/catvton-dedicated-mask-matrix", "/catvton-retry-matrix", "/catvton-color-audit", "/catvton-geometry-audit", "/chroma-smoke", "/chroma-generate", "/qwen-depth-generate", "/inpaint", "/tryon", "/batch-tryon", "/regression-audit", "/cancel-job", "/job-status", "/resume-job", "/benchmark", "/lora-configure", "/lora-ab-test", "/lora-ab-matrix", "/lora-strength-matrix", "/texture-recovery-matrix", "/structural-refine-matrix", "/effective-step-matrix", "/hybrid-tryon-compare", "/detect-regions", "/adetailer-refine", "/sdxl-conditioned-generate"):
+        if self.path not in ("/prompt-plan", "/catalog-token-preview", "/prepare-restart", "/cancel-restart", "/manual-cutout", "/character-regenerate", "/character-analyze", "/character-preview", "/character-render", "/anatomy-preview", "/anatomy-inpaint", "/makeup-compare", "/makeup-reference", "/makeup", "/makeup-analyze", "/enhance", "/new-image-plan", "/sd35-conditioned-generate", "/outpaint", "/clothing-preview", "/inpaint-prompts", "/segment", "/analyze-people", "/auto-mask", "/preprocess-garment", "/validate-product-reference", "/qualify-product-reference", "/normalize-garment-reference", "/catvton-reference-matrix", "/catvton-dedicated-mask-matrix", "/catvton-retry-matrix", "/catvton-color-audit", "/catvton-geometry-audit", "/chroma-smoke", "/chroma-generate", "/qwen-depth-generate", "/inpaint", "/tryon", "/batch-tryon", "/regression-audit", "/cancel-job", "/job-status", "/resume-job", "/benchmark", "/lora-configure", "/lora-ab-test", "/lora-ab-matrix", "/lora-strength-matrix", "/texture-recovery-matrix", "/structural-refine-matrix", "/effective-step-matrix", "/hybrid-tryon-compare", "/detect-regions", "/adetailer-refine", "/sdxl-conditioned-generate"):
             return self.reply(404, {"ok": False, "error": "Không tìm thấy endpoint"})
         try:
             length = int(self.headers.get("Content-Length", "0"))
             max_payload = 30 * 1024 * 1024 if self.path in ("/inpaint", "/anatomy-preview", "/anatomy-inpaint", "/resume-job", "/tryon", "/batch-tryon", "/preprocess-garment", "/validate-product-reference", "/benchmark", "/lora-ab-test", "/lora-ab-matrix", "/lora-strength-matrix") else 2 * 1024 * 1024
-            if self.path in ("/character-preview", "/character-render", "/makeup-compare", "/makeup", "/enhance", "/segment", "/auto-mask", "/inpaint-prompts"):
+            if self.path in ("/character-preview", "/character-render", "/makeup-compare", "/makeup", "/enhance", "/segment", "/auto-mask", "/inpaint-prompts", "/prompt-plan"):
                 max_payload = 30 * 1024 * 1024
             if length > max_payload:
                 raise ValueError("Payload quá lớn")
@@ -132,6 +134,9 @@ class Handler(BaseHTTPRequestHandler):
                 release_tryon()
                 release_text_to_image()
                 return self.reply(200, cutout(body, ROOT, birefnet_mask))
+            if self.path == "/prompt-plan":
+                from services.ai.tasks.prompt_plan import prompt_plan
+                return self.reply(200, prompt_plan(body))
             if self.path == "/new-image-plan":
                 return self.reply(200, new_image_plan(body))
             if self.path == "/clothing-preview":
@@ -237,7 +242,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, handler(body, task_context()))
             if self.path == "/makeup-compare":
                 from services.ai.features.makeup.comparison import run
-                return self.reply(200, run(body, task_context()))
+                return self.reply(200, run_traced(run, body, task_context()))
             if self.path == "/makeup-reference":
                 from services.ai.features.makeup.reference import analyze
                 return self.reply(200, analyze(body, task_context()))
@@ -246,10 +251,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, analyze(body, task_context()))
             if self.path == "/makeup":
                 from services.ai.features.makeup.service import run
-                return self.reply(200, run(body, task_context()))
+                return self.reply(200, run_traced(run, body, task_context()))
             if self.path == "/enhance":
                 from services.ai.features.enhancement.service import enhance
-                return self.reply(200, enhance(body, task_context()))
+                return self.reply(200, run_traced(enhance, body, task_context()))
             if self.path == "/outpaint":
                 return self.reply(200, outpaint(body))
             if self.path == "/anatomy-preview":

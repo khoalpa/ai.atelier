@@ -20,6 +20,11 @@ function tryonQualityFeedback(result) {
   return {text:`Đã tạo ảnh · Cần xem lại chất lượng${reasons.length?': '+reasons.join('; '):'.'} Bạn có thể xem và chọn phương án, hoặc chỉnh vùng thay trang phục rồi tạo lại.`, kind:'warning'};
 }
 
+async function reviewTryon(request,options){
+  try{return await globalThis.PromptConfirmation.review('tryon',request,options);}
+  catch(error){deps.setMessage(error.message,'error');return null;}
+}
+
 async function runTryon() {
   if(descriptionTryonRunning||deps.inpaintPromptReviewPending||deps.activeJobId)return deps.setMessage('Hãy hoàn tất tác vụ hiện tại.', 'error');
   if(isDescriptionTryon())return runDescriptionTryon();
@@ -28,13 +33,8 @@ async function runTryon() {
   if (!deps.current || !deps.sourceImage) return deps.setMessage('Hãy chọn ảnh người mẫu trước.', 'error');
   const modelId=deps.$('tryonModelSelect').value;
   if(!modelId||deps.$('tryonModelSelect').disabled)return deps.setMessage('Chưa có model thay trang phục sẵn sàng.', 'error');
-  deps.setMessage(`Đang nạp ${modelId==='idm-vton'?'IDM-VTON':'CatVTON'} và tạo trang phục; lượt đầu có thể mất vài phút…`);
-  const jobId=deps.createJobId('tryon'); deps.setActiveJob(jobId);let jobSucceeded=false,jobError='';
-  try {
-    const response = await fetch('/api/tryon', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({
-        jobId, modelId, sampleId:deps.current.id, garmentImage:garmentDataUrl,
+  const read=()=>({
+        modelId, sampleId:deps.current.id, garmentImage:garmentDataUrl,
         targetGarment:targetGarmentValues(),referenceType:deps.$('referenceType')?.value||'auto',
         editableMask:deps.$('autoMaskToggle').checked ? '' : deps.binaryMaskDataUrl(false),
         protectedDetailMask:deps.binaryMaskDataUrl(false,true,true),
@@ -54,10 +54,18 @@ async function runTryon() {
         refineRegion:deps.$('refineRegion').value,
         category:deps.$('garmentCategory').value,
         garmentDescription:modelId==='idm-vton' ? deps.$('garmentDescription').value.trim() : '',
-        seed:deps.seedForRun('tryonSeed'), count:Number(deps.$('tryonCount').value),
+        count:Number(deps.$('tryonCount').value),
         steps:Number(deps.$('tryonSteps').value), guidance:Number(deps.$('tryonGuidance').value),
         expand:8, blur:5, maxSide:1024,
-      }),
+      });
+  const request={...read(),seed:deps.seedForRun('tryonSeed')};
+  const review=await reviewTryon(request,{title:'Thay trang phục theo ảnh',watch:read});if(!review)return;
+  deps.setMessage(`Đang nạp ${modelId==='idm-vton'?'IDM-VTON':'CatVTON'} và tạo trang phục; lượt đầu có thể mất vài phút…`);
+  const jobId=deps.createJobId('tryon'); deps.setActiveJob(jobId);let jobSucceeded=false,jobError='';
+  try {
+    const response = await fetch('/api/tryon', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({...request,jobId,confirmedPrompts:review.confirmedPrompts}),
     });
     const result=await response.json();
     if (!response.ok || !result.ok) throw new Error(result.error || 'Không thể thay trang phục');
@@ -93,16 +101,10 @@ async function runBatchTryon() {
   if (scope === 'group') targets = deps.images.filter((item) => item.group === deps.current.group);
   if (scope === 'selected') targets = deps.images.slice(0, 12);
   targets = targets.slice(0, 12);
-  deps.$('batchTryonButton').disabled = true;
-  const jobId=deps.createJobId('batch'); deps.setActiveJob(jobId);
-  deps.setMessage(`Đang chạy hàng loạt ${targets.length} ảnh; mỗi ảnh sẽ tự tạo mask và chọn seed tốt nhất…`);
-  try {
-    const response = await fetch('/api/batch-tryon', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({
-        jobId, modelId, sampleIds:targets.map((item)=>item.id), garmentImage:garmentDataUrl,
+  const read=()=>({
+        modelId, sampleIds:targets.map((item)=>item.id), garmentImage:garmentDataUrl,
         targetGarment:targetGarmentValues(),referenceType:deps.$('referenceType')?.value||'auto',
-        category:deps.$('garmentCategory').value, seed:deps.seedForRun('tryonSeed'),
+        category:deps.$('garmentCategory').value,
         garmentDescription:modelId==='idm-vton' ? deps.$('garmentDescription').value.trim() : '',
         count:Number(deps.$('tryonCount').value), steps:Number(deps.$('tryonSteps').value),
         guidance:Number(deps.$('tryonGuidance').value), expand:8, blur:5, maxSide:1024,
@@ -119,7 +121,16 @@ async function runBatchTryon() {
         generativeRefine:deps.$('generativeRefineToggle').checked,
         refineRegion:deps.$('refineRegion').value,
         onlyQualityPassed:deps.$('onlyQualityToggle').checked,
-      }),
+      });
+  const request={...read(),seed:deps.seedForRun('tryonSeed')};
+  const review=await reviewTryon(request,{title:'Thay trang phục hàng loạt',note:targets.length>1?`Nội dung này dùng cho cả ${targets.length} ảnh.`:'',watch:read});if(!review)return;
+  deps.$('batchTryonButton').disabled = true;
+  const jobId=deps.createJobId('batch'); deps.setActiveJob(jobId);
+  deps.setMessage(`Đang chạy hàng loạt ${targets.length} ảnh; mỗi ảnh sẽ tự tạo mask và chọn seed tốt nhất…`);
+  try {
+    const response = await fetch('/api/batch-tryon', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({...request,jobId,confirmedPrompts:review.confirmedPrompts}),
     });
     const result = await response.json();
     if (!response.ok || !result.ok) throw new Error(result.error || 'Không thể chạy hàng loạt');

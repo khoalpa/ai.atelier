@@ -300,7 +300,7 @@ def enhance(body, env):
             update(width=width, height=height)
     elif is_skin:
         if settings['method'] in skin_retouch.AI_METHODS: update(stage='enhance-model-loading')
-        candidate, skin_metrics = skin_retouch.process(source, allowed, settings, env, active,
+        candidate, skin_metrics = skin_retouch.process(source, allowed, settings, {**env, 'confirmedPrompts': body.get('confirmedPrompts')}, active,
             lambda i, n: update(stage='enhance-processing', completedSteps=i, totalWorkSteps=n), crop)
     elif is_residue:
         candidate = residue_candidate(source, allowed, settings, active, crop)

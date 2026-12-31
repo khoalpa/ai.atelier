@@ -80,43 +80,38 @@ def build_inpaint_instruction(removal_target: str, fill_mode: str, architecture:
 
 
 def resolve_inpaint_prompts(body: dict, architecture: str = "", profile: dict | None = None) -> dict:
+    from services.ai.prompting.confirmation import confirmed_main, confirmed_steps, define
     if body.get("processingMode") == "anatomy-inpaint" or body.get("fillMode") == "anatomy_repair":
         prompt = str(body.get("prompt") or "").strip()
         negative = str(body.get("negativePrompt") or "").strip()
         if not prompt:
             raise ValueError("Prompt sửa giải phẫu đang trống")
-        confirmed = body.get("confirmedPrompts")
-        if confirmed is not None:
-            if not isinstance(confirmed, dict) or not isinstance(confirmed.get("prompt"), str) or not confirmed["prompt"].strip() or not isinstance(confirmed.get("negativePrompt"), str):
-                raise ValueError("Prompt xác nhận không hợp lệ")
-            prompt, negative = confirmed["prompt"].strip(), confirmed["negativePrompt"].strip()
-        return {"prompt": prompt, "negativePrompt": negative, "generatedNegativePrompt": negative}
+        prompt, negative = confirmed_main(body, define("main", "Sửa chi tiết cơ thể", prompt, negative))
+        return {"prompt": prompt.strip(), "negativePrompt": negative.strip(), "generatedNegativePrompt": negative.strip()}
     if body.get("processingMode") == "outfit-description":
         description = str(body.get("prompt") or "").strip()
         if not description:
             raise ValueError("Hãy nhập mô tả trang phục hoặc phụ kiện mới")
         prompt = task_prompt("outfit-description", description=description)
         negative = str(body.get("negativePrompt") or "").strip()
-        confirmed = body.get("confirmedPrompts")
-        if confirmed is not None:
-            if not isinstance(confirmed, dict) or not isinstance(confirmed.get("prompt"), str) or not confirmed["prompt"].strip() or not isinstance(confirmed.get("negativePrompt"), str):
-                raise ValueError("Prompt xác nhận không hợp lệ")
-            prompt, negative = confirmed["prompt"].strip(), confirmed["negativePrompt"].strip()
-        return {"prompt": prompt, "negativePrompt": negative, "generatedNegativePrompt": negative}
+        # The opaque-insert instruction is fixed safety text, so it is shown but never edited.
+        step = define("main", "Mô tả trang phục mới", prompt, negative, locked=body.get("opaqueNavyInsert") is True)
+        prompt, negative = confirmed_main(body, step)
+        return {"prompt": prompt.strip(), "negativePrompt": negative.strip(), "generatedNegativePrompt": negative.strip()}
     if body.get("removalPreset") and body.get("fillMode") not in ("background", "base_layer", "reconstruct_body"):
         raise ValueError("Thiếu hoặc sai cách lấp vùng xóa trong Studio.")
     expected = body.get("fillInstruction")
-    if expected is not None:
+    reviewed = confirmed_steps(body) is not None
+    # A resumed job repeats the text that was confirmed, even if the catalog changed since.
+    if expected is not None and not (reviewed and body.get("resume") is True):
         from services.ai.prompting.processing_modes import processing_mode_prompt
         selected = body.get("fillMode")
         if selected not in ("background", "base_layer", "reconstruct_body") or expected != processing_mode_prompt(ROOT, selected).strip():
             raise ValueError("Hướng dẫn lấp vùng xóa đã thay đổi. Hãy tải lại Studio và xác nhận lại.")
-    confirmed = body.get("confirmedPrompts")
-    if confirmed is not None:
-        if not isinstance(confirmed, dict) or not isinstance(confirmed.get("prompt"), str) or not confirmed["prompt"].strip() or not isinstance(confirmed.get("negativePrompt"), str):
-            raise ValueError("Prompt xác nhận không hợp lệ")
+    if body.get("confirmedPrompts") is not None and not reviewed:
         # The review dialog owns both strings, including an empty negative prompt.
-        return {"prompt": confirmed["prompt"], "negativePrompt": confirmed["negativePrompt"], "generatedNegativePrompt": ""}
+        prompt, negative = confirmed_main(body, define("main", "Prompt tạo ảnh", ""))
+        return {"prompt": prompt, "negativePrompt": negative, "generatedNegativePrompt": ""}
     target = str(body.get("removalTarget") or "custom").lower()
     mode = str(body.get("fillMode") or ("reconstruct_body" if target in ("outfit", "shirt", "pants") else "background")).lower()
     forbidden = str(body.get("forbiddenReplacement") or "")
@@ -130,13 +125,23 @@ def resolve_inpaint_prompts(body: dict, architecture: str = "", profile: dict | 
             from services.ai.prompting.removal_negative import merge_terms
             generated = build_inpaint_negative_prompt(preset, mode, extra=forbidden if mode == "background" else "")
             negative = merge_terms(generated, str(body.get("negativePrompt") or ""))
+        prompt, negative = confirmed_main(body, define("main", "Prompt tạo ảnh", prompt, negative))
         return {"prompt": prompt, "negativePrompt": negative, "generatedNegativePrompt": generated}
     prompt, generated = build_inpaint_instruction(target, mode, architecture, str(body.get("prompt") or ""), str((profile or {}).get("promptMode") or ""), forbidden, preset)
     from services.ai.prompting.removal_negative import merge_terms
     negative = merge_terms(generated, str(body.get("negativePrompt") or ""))
     if expected is not None and expected not in prompt:
         raise ValueError("Prompt không khớp với hướng dẫn lấp vùng xóa đã chọn.")
+    prompt, negative = confirmed_main(body, define("main", "Prompt tạo ảnh", prompt, negative))
     return {"prompt": prompt, "negativePrompt": negative, "generatedNegativePrompt": generated}
+
+
+def restoration_step() -> dict:
+    """Restoring a person always sends the fixed content-safety text."""
+    from services.ai.models.removal import restoration_prompts
+    from services.ai.prompting.confirmation import define
+    text = restoration_prompts()
+    return define("main", "Khôi phục vùng người", text["prompt"], text["negativePrompt"], locked=True)
 
 
 def inpaint_removal_check(source: Image.Image, result: Image.Image, mask: Image.Image, removal_target: str) -> dict:
@@ -217,6 +222,7 @@ def inpaint(body: dict) -> dict:
     update_job(job_id, stage="inpaint-preparing-mask", sourceWidth=source.width, sourceHeight=source.height, _event={"type":"mask.preparing", "message":"Đang mở rộng và làm mềm vùng chỉnh sửa"})
     requested_mode = body.get("fillMode") or ("reconstruct_body" if body.get("removalTarget") in ("outfit", "shirt", "pants") else "background")
     restore_person = requested_mode == "restore_person"
+    submitted = body
     if restore_person:
         if (body.get("modelId") not in ("big-lama", "powerpaint-v2-1") or task_type != "inpaint"
                 or body.get("processingMode", "inpaint") != "inpaint"):
@@ -377,7 +383,9 @@ def inpaint(body: dict) -> dict:
         resolved = dict(prompt="", negativePrompt="", generatedNegativePrompt="")
     elif restore_person:
         from services.ai.models.removal import restoration_prompts
+        from services.ai.prompting.confirmation import confirmed_main
         resolved = restoration_prompts()
+        confirmed_main(submitted, restoration_step())
     else:
         resolved = resolve_inpaint_prompts(body, architecture, profile)
     prompt, generated_negative = resolved["prompt"], resolved["generatedNegativePrompt"]
@@ -748,6 +756,12 @@ def inpaint(body: dict) -> dict:
     return {"ok": True, "selectedSeed":results[0]["seed"], "structurePreview": encode_image(structure_preview) if structure_preview else None, "promptHistory": prompt_history(), "results": results, "width": source.width, "height": source.height, "device": "cpu" if cpu else device, "directory": str(run_dir.relative_to(ROOT)), "modelId": selected_model_id or None, "modelName": selected_entry.get("name") if selected_entry else "Default", "loras": lora_metadata, "stepPolicy": step_policy, "removalTarget": removal_target, "fillMode": fill_mode, "removalPassed": passed_count, "attemptedVariants": attempted_variants, "regionCount": len(region_inputs), "effectiveSettings": settings}
 
 
+def adetailer_request(body: dict) -> dict:
+    """Fill in the default face-repair text; the plan and the run use the same request."""
+    return {**body, "prompt": body.get("prompt") or prompt_text('adetailer_refine.highly_detailed_natural_face_preserve_identity_realistic'),
+            "negativePrompt": body.get("negativePrompt") or prompt_text('adetailer_refine.changed_identity_deformed_face_extra_eyes_blur')}
+
+
 def adetailer_refine(body: dict) -> dict:
     detected = detect_regions({**body, "model": "adetailer", "padding": body.get("padding", 12)})
     if not detected["count"]:
@@ -762,7 +776,7 @@ def adetailer_refine(body: dict) -> dict:
             combined = np.maximum(combined, np.asarray(decode_image(face["mask"]).convert("L")))
         detected["mask"] = encode_image(Image.fromarray(combined, mode="L"))
         detected["count"] = len(faces)
-    request = {**body, "editableMask": detected["mask"], "prompt": body.get("prompt") or prompt_text('adetailer_refine.highly_detailed_natural_face_preserve_identity_realistic'), "negativePrompt": body.get("negativePrompt") or prompt_text('adetailer_refine.changed_identity_deformed_face_extra_eyes_blur'), "strength": body.get("strength", 0.35), "count": body.get("count", 1), "expand": 0, "blur": body.get("blur", 4)}
+    request = {**adetailer_request(body), "editableMask": detected["mask"], "strength": body.get("strength", 0.35), "count": body.get("count", 1), "expand": 0, "blur": body.get("blur", 4)}
     result = inpaint(request)
     result["detector"] = {key: value for key, value in detected.items() if key != "mask"}
     return result

@@ -5,17 +5,18 @@ assert(script.includes("promptLabel.firstChild.textContent='Bạn muốn tạo �
 assert(script.includes("composition.append(el('chromaCount').closest('label'))"),'Số phương án phải nằm cùng nhóm khung ảnh.');
 assert(script.includes("pipelineLabel.hidden=true;el('textToImagePipeline').value='generate'"),'Pipeline thay trang phục không được xuất hiện trong Tạo ảnh mới.');
 assert(script.includes("data-new-similar"),'Ảnh đã chọn phải có hành động tạo thêm tương tự.');
-function setup(valid=true){
+function setup(valid=true,confirmed=true){
   const nodes=new Map();const get=id=>{if(!nodes.has(id))nodes.set(id,{value:'',checked:false,classList:{toggle(){}},innerHTML:'',textContent:'',after(){},focus(){},remove(){}});return nodes.get(id);};
   const fields={textToImageModel:'flux-2-klein-4b',chromaPrompt:'blue fabric '.repeat(65)+'red shoes',chromaNegativePrompt:'',chromaSize:'1024',chromaAspect:'4:5',chromaQuality:'4',chromaGuidance:'1',chromaCount:'2',textToImagePipeline:'generate'};
   for(const [id,value]of Object.entries(fields))get(id).value=value;
-  const calls=[],errors=[];
-  const ctx={window:{},document:{getElementById:get},textQuality:'quality',activeJobId:'',textToImageModels:new Map(),
+  const calls=[],errors=[],reviews=[];
+  const confirmedPrompts={version:1,steps:{main:{prompt:'confirmed text',negativePrompt:''}}};
+  const ctx={window:{PromptConfirmation:{review:async(task,request)=>{reviews.push({task,request});return confirmed?{confirmedPrompts,edited:false}:null;}}},document:{getElementById:get},textQuality:'quality',activeJobId:'',textToImageModels:new Map(),
     escapeHtml:v=>String(v).replaceAll('<','&lt;'),outputUrl:v=>v,refreshStudioReadiness(){},updateTextToImageAvailability(){},
     seedForRun:()=>123,createJobId:()=> 'test-new-image',setMessage:(...a)=>errors.push(a),pollJobStatus:async()=>{},
     setTimeout,clearTimeout,fetch:async(path,options)=>{calls.push({path,body:JSON.parse(options.body)});return {ok:true,json:async()=>path.endsWith('plan')?{ok:true,valid,profile:{family:'klein'},encoders:[],errors:valid?[]:['too long'],warnings:[]}:{ok:true,totalSeconds:20,loadingSeconds:12,inferenceSeconds:8,peakVramMb:8000,results:[{image:'/outputs/chroma/test.png',seed:123,source:'test.png',sha256:'abc',model:'flux-2-klein-4b',width:928,height:1152}]}};}};
   ctx.setActiveJob=id=>{ctx.activeJobId=id;};vm.runInNewContext(script,ctx);
-  return {ctx,get,calls,errors};
+  return {ctx,get,calls,errors,reviews};
 }
 (async()=>{
   const invalid=setup(false);await invalid.ctx.window.NewImage.generate();
@@ -23,6 +24,8 @@ function setup(valid=true){
   assert.equal(invalid.ctx.window.NewImage.promptReady(),false);
   const good=setup();await good.ctx.window.NewImage.generate();
   assert.deepEqual(good.calls.map(c=>c.path),['/api/new-image-plan','/api/chroma-generate']);
+  assert.equal(good.reviews[0].task,'text-to-image');assert.equal(good.calls[1].body.confirmedPrompts.steps.main.prompt,'confirmed text');
+  const declined=setup(true,false);await declined.ctx.window.NewImage.generate();assert.deepEqual(declined.calls.map(c=>c.path),['/api/new-image-plan'],'Going back must not generate');
   assert.equal(good.calls[1].body.prompt,good.get('chromaPrompt').value);assert(good.calls[1].body.prompt.length>600);
   assert.equal(good.calls[1].body.negativePrompt,'');assert.equal(good.calls[1].body.aspectRatio,'4:5');assert.equal(good.calls[1].body.count,2);
   const framed=setup();framed.get('chromaFraming').value='full-body-hands';await framed.ctx.window.NewImage.generate();

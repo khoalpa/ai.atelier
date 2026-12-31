@@ -44,6 +44,9 @@ nội dung khác bị từ chối. Kết quả được ghi trước khi trả H
 mất kết nối không làm mất kết quả đã hoàn tất. Nếu chưa xác định được AI có nhận
 yêu cầu hay chưa, hàng đợi dừng để người dùng kiểm tra thay vì tự sinh ảnh trùng.
 
+Trước khi giao việc, Studio gọi `POST /api/prompt-plan` để người dùng xác nhận mọi
+nội dung sẽ gửi tới model. Xem [Xác nhận prompt](PROMPT-CONFIRMATION.md).
+
 Sau khi dịch vụ AI khởi động lại, tác vụ đang chạy chuyển thành gián đoạn. Lượt sinh
 ảnh đơn chạy lại yêu cầu đã lưu từ đầu; lô ảnh tiếp tục từ các mục còn thiếu.
 Điểm phục hồi không phải trạng thái giữa các bước diffusion. Nhật ký ghi phiên bản

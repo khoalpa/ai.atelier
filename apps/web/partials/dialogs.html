@@ -43,13 +43,11 @@
 
   <dialog id="generationPromptDialog" class="prompt-assist-dialog" aria-labelledby="generationPromptTitle">
     <form id="generationPromptForm">
-      <div class="results-header"><h2 id="generationPromptTitle">Xác nhận prompt tổng hợp</h2><button type="button" id="cancelGenerationPrompt">Đóng</button></div>
-      <p>Kiểm tra và chỉnh sửa nội dung sẽ dùng để tạo kết quả.</p>
-      <label>Prompt<textarea id="generationPrompt" rows="9" required></textarea></label>
-      <section id="generationEncoderPrompts" class="encoder-prompts" aria-label="Prompt theo bộ mã hóa" aria-live="polite"></section>
-      <label>Negative prompt<textarea id="generationNegativePrompt" rows="4"></textarea></label>
-      <p>Lần tạo này dùng nội dung đã xác nhận và không tự thử lại với prompt khác.</p>
-      <div class="button-row"><button type="submit" class="primary">Xác nhận và tạo kết quả</button><button type="button" id="resetGenerationPrompt">Khôi phục bản tổng hợp</button><button type="button" id="backGenerationPrompt">Quay lại</button></div>
+      <div class="results-header"><h2 id="generationPromptTitle">Xác nhận prompt</h2><button type="button" id="cancelGenerationPrompt">Đóng</button></div>
+      <p id="generationPromptNote" hidden></p>
+      <p>Đây là toàn bộ nội dung sẽ gửi tới model. Phần bạn sửa chỉ dùng cho lần chạy này. Khi tự thử lại, hệ thống chỉ đổi seed hoặc dùng bước dự phòng có trong danh sách.</p>
+      <div id="generationPromptSteps" class="prompt-steps"></div>
+      <div class="prompt-confirm-actions"><p id="generationPromptStatus" role="alert"></p><div class="button-row"><button type="submit" id="confirmGenerationPrompt" class="primary">Xác nhận và chạy</button><button type="button" id="resetGenerationPrompt">Khôi phục tất cả</button><button type="button" id="backGenerationPrompt">Quay lại</button></div></div>
     </form>
   </dialog>
 
@@ -113,7 +111,7 @@
     <p>Các chỉ số khớp dùng chuẩn COCO 0–16. Thay đổi chỉ có hiệu lực sau khi lưu và kiểm tra lại vùng sửa.</p>
     <div class="json-editor-toolbar"><label>Danh sách bộ phận<select id="anatomyPartsList" size="10"></select></label><div class="button-row"><button id="anatomyPartAdd" type="button">Thêm</button><button id="anatomyPartDelete" class="danger" type="button">Xóa</button></div></div>
     <section class="anatomy-part-form">
-      <label>ID kỹ thuật<input id="anatomyPartId" maxlength="64" pattern="[a-z][a-z0-9_-]+"></label>
+      <label>ID tiếng Anh, dùng làm tên bộ phận trong prompt<input id="anatomyPartId" maxlength="64" pattern="[a-z][a-z0-9_-]+"></label>
       <label>Tên hiển thị<input id="anatomyPartLabel" maxlength="80"></label>
       <label>Phía cơ thể<select id="anatomyPartSide"><option value="left">Trái</option><option value="right">Phải</option><option value="center">Giữa</option></select></label>
       <label>Loại hình học<select id="anatomyPartKind"><option value="hand">Bàn tay</option><option value="foot">Bàn chân</option><option value="limb">Chi</option><option value="region">Vùng</option></select></label>

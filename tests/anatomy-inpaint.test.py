@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from services.ai.tasks.anatomy_inpaint import PARTS, _infer_part, _part_mask, _protect_others, _settings
+from services.ai.tasks.anatomy_inpaint import PARTS, _infer_part, _part_mask, _protect_others, _settings, prompt_texts
 from services.ai.tasks.inpaint import resolve_inpaint_prompts
 
 
@@ -69,6 +69,15 @@ class AnatomyMaskTests(unittest.TestCase):
         self.assertEqual(resolved["negativePrompt"], "extra fingers")
         self.assertNotIn("cleared area", resolved["prompt"].lower())
         self.assertNotIn("unclothed", resolved["prompt"].lower())
+
+    def test_prompt_names_the_part_in_english(self):
+        for part, spec in PARTS.items():
+            prompt, negative = prompt_texts({"bodyPart": part}, spec)
+            self.assertIn("Correct the " + part.replace("_", " ") + " in", prompt)
+            self.assertTrue((prompt + negative).isascii(), prompt)
+        prompt, _ = prompt_texts({"intent": "repair"}, {"id": "upper-back_left", "label": "Lưng trên bên trái"})
+        self.assertIn("the upper back left in", prompt)
+        self.assertNotIn("Lưng", prompt)
 
     def test_manual_mask_must_overlap_supported_anatomy(self):
         mask = Image.new("L", (1000, 1000)); ImageDraw.Draw(mask).ellipse((0, 0, 20, 20), fill=255)

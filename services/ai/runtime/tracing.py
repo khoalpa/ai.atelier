@@ -23,13 +23,24 @@ def trace_generation(function):
     return wrapped
 
 
+def run_traced(function, body, *args):
+    """Record and check prompts for tasks that take (body, env) instead of body alone."""
+    return trace_generation(lambda request: function(request, *args))(body)
+
+
 def prompt_history():
     context = prompt_trace_context.get()
     return list(context["history"]) if context else []
 
 
 def traced_pipeline_call(pipe, **kwargs):
+    from services.ai.prompting.confirmation import enforce
     from services.ai.prompting.encoder_policy import model_policy
+    context = prompt_trace_context.get()
+    # Pipelines that encode text themselves pass the source text for the record.
+    texts = {**kwargs, **(kwargs.pop('_prompt_texts', None) or {})}
+    if context is not None:
+        enforce(context["body"], texts)
     import inspect
     policy=model_policy(pipeline=type(pipe).__name__)
     if policy and policy.get('wrapper') and hasattr(pipe,'prompt_template_encode'):
@@ -44,13 +55,12 @@ def traced_pipeline_call(pipe, **kwargs):
     prompt_cache = kwargs.pop('_prompt_cache', None)
     from services.ai.prompting.limits import validate_prompt_limits
     token_budget = validate_prompt_limits(pipe, kwargs)
-    context = prompt_trace_context.get()
     if context is not None:
         body = context["body"]
         job_id = context["jobId"]
         with job_lock:
             state = dict(jobs.get(job_id, {}))
-        fields = {key: kwargs[key] for key in ("prompt", "prompt_2", "prompt_3", "negative_prompt", "negative_prompt_2", "negative_prompt_3") if key in kwargs}
+        fields = {key: texts[key] for key in ("prompt", "prompt_2", "prompt_3", "prompt_garment", "negative_prompt", "negative_prompt_2", "negative_prompt_3") if key in texts}
         generator = kwargs.get("generator")
         entry = {
             "sequence": len(context["history"]) + 1,

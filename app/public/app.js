@@ -1305,6 +1305,11 @@ function tryonQualityFeedback(result) {
   return {text:`Đã tạo ảnh · Cần xem lại chất lượng${reasons.length?': '+reasons.join('; '):'.'} Bạn có thể xem và chọn phương án, hoặc chỉnh vùng thay trang phục rồi tạo lại.`, kind:'warning'};
 }
 
+async function reviewTryon(request,options){
+  try{return await globalThis.PromptConfirmation.review('tryon',request,options);}
+  catch(error){deps.setMessage(error.message,'error');return null;}
+}
+
 async function runTryon() {
   if(descriptionTryonRunning||deps.inpaintPromptReviewPending||deps.activeJobId)return deps.setMessage('Hãy hoàn tất tác vụ hiện tại.', 'error');
   if(isDescriptionTryon())return runDescriptionTryon();
@@ -1313,13 +1318,8 @@ async function runTryon() {
   if (!deps.current || !deps.sourceImage) return deps.setMessage('Hãy chọn ảnh người mẫu trước.', 'error');
   const modelId=deps.$('tryonModelSelect').value;
   if(!modelId||deps.$('tryonModelSelect').disabled)return deps.setMessage('Chưa có model thay trang phục sẵn sàng.', 'error');
-  deps.setMessage(`Đang nạp ${modelId==='idm-vton'?'IDM-VTON':'CatVTON'} và tạo trang phục; lượt đầu có thể mất vài phút…`);
-  const jobId=deps.createJobId('tryon'); deps.setActiveJob(jobId);let jobSucceeded=false,jobError='';
-  try {
-    const response = await fetch('/api/tryon', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({
-        jobId, modelId, sampleId:deps.current.id, garmentImage:garmentDataUrl,
+  const read=()=>({
+        modelId, sampleId:deps.current.id, garmentImage:garmentDataUrl,
         targetGarment:targetGarmentValues(),referenceType:deps.$('referenceType')?.value||'auto',
         editableMask:deps.$('autoMaskToggle').checked ? '' : deps.binaryMaskDataUrl(false),
         protectedDetailMask:deps.binaryMaskDataUrl(false,true,true),
@@ -1339,10 +1339,18 @@ async function runTryon() {
         refineRegion:deps.$('refineRegion').value,
         category:deps.$('garmentCategory').value,
         garmentDescription:modelId==='idm-vton' ? deps.$('garmentDescription').value.trim() : '',
-        seed:deps.seedForRun('tryonSeed'), count:Number(deps.$('tryonCount').value),
+        count:Number(deps.$('tryonCount').value),
         steps:Number(deps.$('tryonSteps').value), guidance:Number(deps.$('tryonGuidance').value),
         expand:8, blur:5, maxSide:1024,
-      }),
+      });
+  const request={...read(),seed:deps.seedForRun('tryonSeed')};
+  const review=await reviewTryon(request,{title:'Thay trang phục theo ảnh',watch:read});if(!review)return;
+  deps.setMessage(`Đang nạp ${modelId==='idm-vton'?'IDM-VTON':'CatVTON'} và tạo trang phục; lượt đầu có thể mất vài phút…`);
+  const jobId=deps.createJobId('tryon'); deps.setActiveJob(jobId);let jobSucceeded=false,jobError='';
+  try {
+    const response = await fetch('/api/tryon', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({...request,jobId,confirmedPrompts:review.confirmedPrompts}),
     });
     const result=await response.json();
     if (!response.ok || !result.ok) throw new Error(result.error || 'Không thể thay trang phục');
@@ -1378,16 +1386,10 @@ async function runBatchTryon() {
   if (scope === 'group') targets = deps.images.filter((item) => item.group === deps.current.group);
   if (scope === 'selected') targets = deps.images.slice(0, 12);
   targets = targets.slice(0, 12);
-  deps.$('batchTryonButton').disabled = true;
-  const jobId=deps.createJobId('batch'); deps.setActiveJob(jobId);
-  deps.setMessage(`Đang chạy hàng loạt ${targets.length} ảnh; mỗi ảnh sẽ tự tạo mask và chọn seed tốt nhất…`);
-  try {
-    const response = await fetch('/api/batch-tryon', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({
-        jobId, modelId, sampleIds:targets.map((item)=>item.id), garmentImage:garmentDataUrl,
+  const read=()=>({
+        modelId, sampleIds:targets.map((item)=>item.id), garmentImage:garmentDataUrl,
         targetGarment:targetGarmentValues(),referenceType:deps.$('referenceType')?.value||'auto',
-        category:deps.$('garmentCategory').value, seed:deps.seedForRun('tryonSeed'),
+        category:deps.$('garmentCategory').value,
         garmentDescription:modelId==='idm-vton' ? deps.$('garmentDescription').value.trim() : '',
         count:Number(deps.$('tryonCount').value), steps:Number(deps.$('tryonSteps').value),
         guidance:Number(deps.$('tryonGuidance').value), expand:8, blur:5, maxSide:1024,
@@ -1404,7 +1406,16 @@ async function runBatchTryon() {
         generativeRefine:deps.$('generativeRefineToggle').checked,
         refineRegion:deps.$('refineRegion').value,
         onlyQualityPassed:deps.$('onlyQualityToggle').checked,
-      }),
+      });
+  const request={...read(),seed:deps.seedForRun('tryonSeed')};
+  const review=await reviewTryon(request,{title:'Thay trang phục hàng loạt',note:targets.length>1?`Nội dung này dùng cho cả ${targets.length} ảnh.`:'',watch:read});if(!review)return;
+  deps.$('batchTryonButton').disabled = true;
+  const jobId=deps.createJobId('batch'); deps.setActiveJob(jobId);
+  deps.setMessage(`Đang chạy hàng loạt ${targets.length} ảnh; mỗi ảnh sẽ tự tạo mask và chọn seed tốt nhất…`);
+  try {
+    const response = await fetch('/api/batch-tryon', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({...request,jobId,confirmedPrompts:review.confirmedPrompts}),
     });
     const result = await response.json();
     if (!response.ok || !result.ok) throw new Error(result.error || 'Không thể chạy hàng loạt');
@@ -1565,8 +1576,13 @@ async function showReviewReadiness() {
 async function runTargetedRetryQueue() {
   if(!deps.garmentDataUrl)throw new Error('Hãy chọn ảnh trang phục tham chiếu trước khi chạy lại.');
   const category=deps.$('garmentCategory').value;const planResponse=await fetch('/api/retry-plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({category})});const plan=await planResponse.json();if(!planResponse.ok||!plan.ok)throw new Error(plan.error||'Không thể lập hàng đợi chạy lại');if(!plan.count)return deps.setMessage('Không có ảnh nào được đánh dấu chạy lại.','success');
+  const runs=plan.items.map(item=>({garmentImage:deps.garmentDataUrl,category,sampleIds:[item.sampleId],onlyConfident:false,onlyQualityPassed:false,cropPerson:true,twoStage:true,...item.settings}));
+  // One review covers the queue: the seam step applies when any image asks for it.
+  const review=await globalThis.PromptConfirmation.review('tryon',{...runs[0],generativeRefine:runs.some(run=>run.generativeRefine)},
+    {title:'Chạy lại ảnh cần sửa',note:plan.count>1?`Nội dung này dùng cho cả ${plan.count} ảnh.`:'',watch:()=>[deps.garmentDataUrl,deps.$('garmentCategory').value]});
+  if(!review)return;
   deps.$('runRetryQueueButton').disabled=true;let completed=0;
-  try{for(const item of plan.items){deps.setMessage(`Đang chạy lại ${completed+1}/${plan.count}: ${item.sampleId} · ${item.strategy}`);const jobId=deps.createJobId('review-retry');deps.setActiveJob(jobId);const response=await fetch('/api/batch-tryon',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jobId,garmentImage:deps.garmentDataUrl,category,sampleIds:[item.sampleId],onlyConfident:false,onlyQualityPassed:false,cropPerson:true,twoStage:true,...item.settings})});const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||`Chạy lại thất bại: ${item.sampleId}`);const output=result.items?.[0];if(!output)throw new Error(`Không có kết quả mới cho ${item.sampleId}`);const save=await fetch('/api/retry-comparison',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sampleId:item.sampleId,oldSelected:item.oldSelected,newSelected:output.selected,strategy:item.strategy,defectLabels:item.defectLabels,metrics:{qualityScore:output.qualityScore,referenceSimilarity:output.referenceSimilarity,seamScore:output.seamScore,anatomyScore:output.anatomyScore,textureContinuity:output.textureContinuity}})});const saved=await save.json();if(!save.ok||!saved.ok)throw new Error(saved.error||'Không thể lưu so sánh');completed++;}}
+  try{for(const [index,item] of plan.items.entries()){deps.setMessage(`Đang chạy lại ${completed+1}/${plan.count}: ${item.sampleId} · ${item.strategy}`);const jobId=deps.createJobId('review-retry');deps.setActiveJob(jobId);const response=await fetch('/api/batch-tryon',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...runs[index],jobId,confirmedPrompts:review.confirmedPrompts})});const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||`Chạy lại thất bại: ${item.sampleId}`);const output=result.items?.[0];if(!output)throw new Error(`Không có kết quả mới cho ${item.sampleId}`);const save=await fetch('/api/retry-comparison',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sampleId:item.sampleId,oldSelected:item.oldSelected,newSelected:output.selected,strategy:item.strategy,defectLabels:item.defectLabels,metrics:{qualityScore:output.qualityScore,referenceSimilarity:output.referenceSimilarity,seamScore:output.seamScore,anatomyScore:output.anatomyScore,textureContinuity:output.textureContinuity}})});const saved=await save.json();if(!save.ok||!saved.ok)throw new Error(saved.error||'Không thể lưu so sánh');completed++;}}
   finally{deps.$('runRetryQueueButton').disabled=false;deps.setActiveJob('');}deps.setMessage(`Đã tạo ${completed} kết quả chạy lại; chưa thay thế kết quả cũ. Hãy mở màn hình so sánh.`,'success');
 }
 
@@ -2828,52 +2844,6 @@ async function save() {
   }
 }
 
-function reviewGenerationPrompts(initial,request={}){
-  const dialog=deps.$('generationPromptDialog'),form=deps.$('generationPromptForm'),positive=deps.$('generationPrompt'),negative=deps.$('generationNegativePrompt');
-  const panel=deps.$('generationEncoderPrompts');
-  const label=request.fillMode&&deps.$('inpaintFillMode').selectedOptions?.[0]?.textContent;
-  deps.$('generationPromptTitle').textContent=label?'Xác nhận prompt · '+label:'Xác nhận prompt tổng hợp';
-  let revision=0,timer,closed=false;
-  const render=(result)=>{
-    if(result.encoders?.length)negative.disabled=result.encoders.every(encoder=>encoder.negativeTokens==null);
-    const safe=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-    panel.innerHTML=(result.encoders||[]).map(encoder=>`<article class="encoder-prompt encoder-${encoder.kind==='t5'?'t5':'clip'}"><strong>${safe(encoder.name)} · ${safe(encoder.tokens)} / ${safe(encoder.limit)} token${encoder.tokens>encoder.limit?' · Vượt giới hạn':''}</strong><pre>${safe(encoder.prompt)}</pre><small>${encoder.negativeTokens==null?'Model không dùng negative prompt':`Negative prompt: ${safe(encoder.negativeTokens)} / ${safe(encoder.limit)} token${encoder.negativeTokens>encoder.limit?' · Vượt giới hạn':''}`}</small></article>`).join('');
-    if(result.tokenError)panel.textContent=result.tokenError;
-  };
-  const refresh=()=>{
-    const version=++revision;clearTimeout(timer);panel.textContent='Đang cập nhật token…';
-    timer=setTimeout(async()=>{
-      try{
-        const response=await fetch('/api/inpaint-prompts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...request,confirmedPrompts:{prompt:positive.value,negativePrompt:negative.value}})});
-        const result=await response.json();if(!response.ok||!result.ok)throw new Error();
-        if(!closed&&version===revision)render(result);
-      }catch{if(!closed&&version===revision)panel.textContent='Chưa xác định được số token. Hãy kiểm tra nội dung prompt và tokenizer của model.';}
-    },300);
-  };
-  const reset=()=>{++revision;clearTimeout(timer);positive.value=initial.prompt;negative.value=initial.negativePrompt;positive.setCustomValidity('');render(initial);};
-  reset();
-  return new Promise((resolve)=>{
-    const close=()=>dialog.close();
-    const submit=(event)=>{
-      event.preventDefault();
-      if(!positive.value.trim()){positive.setCustomValidity('Hãy nhập prompt trước khi xác nhận.');positive.reportValidity();return;}
-      dialog.returnValue='confirmed';dialog.close();
-    };
-    const clearValidity=()=>{positive.setCustomValidity('');refresh();};
-    const finished=()=>{
-      closed=true;++revision;clearTimeout(timer);negative.removeEventListener('input',refresh);
-      form.removeEventListener('submit',submit);positive.removeEventListener('input',clearValidity);
-      for(const id of ['cancelGenerationPrompt','backGenerationPrompt'])deps.$(id).removeEventListener('click',close);
-      deps.$('resetGenerationPrompt').removeEventListener('click',reset);
-      resolve(dialog.returnValue==='confirmed'?{prompt:positive.value,negativePrompt:negative.value}:null);
-    };
-    dialog.returnValue='';
-    dialog.addEventListener('close',finished,{once:true});form.addEventListener('submit',submit);positive.addEventListener('input',clearValidity);negative.addEventListener('input',refresh);
-    for(const id of ['cancelGenerationPrompt','backGenerationPrompt'])deps.$(id).addEventListener('click',close);
-    deps.$('resetGenerationPrompt').addEventListener('click',reset);dialog.showModal();positive.focus();
-  });
-}
-
 function matchInnerFabric(pixels, mask, width, height, target=null, strength=1, onSample=()=>{}, effect="fabric", smoothing=0) {
   const auto=!target;
   if(auto){
@@ -3118,28 +3088,20 @@ async function runInpaint() {
   }
   const inputSource=deps.current, originalImage=deps.sourceImage;
   const originalVersion=deps.history?.at(-1);
-  let confirmedPrompts;
+  let confirmedPrompts,confirmedText;
   inpaintPromptReviewPending=true;
   try{
     if(request.removalEngine!=='locked'||request.adaptiveRetry||request.tileRemoval||request.adaptiveMemory){
       const health=await fetch('/api/system-check',{cache:'no-store'}).then(r=>r.json());
       if(!(health.objectRemovalVersion>=36))throw Error('Dịch vụ AI chưa nạp Xóa vật thể V3.6. Khi hàng đợi rảnh, hãy khởi động lại dịch vụ AI.');
     }
-    if(useModel&&!quickRemoval&&!restorePerson){
-      const preservation=deps.$('inpaintPreservationPrompt').value.trim();
-      const prompt=[request.prompt.trim(),request.fillInstruction,preservation].filter(Boolean).join('\n');
-      const {modelId,fillMode,fillInstruction,removalPreset,removalTarget,forbiddenReplacement,negativePrompt}=request;
-      const preview={modelId,fillMode,fillInstruction,removalPreset,removalTarget,forbiddenReplacement,negativePrompt,previewPrompt:prompt};
-      const response=await fetch('/api/inpaint-prompts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(preview)});
-      const result=await response.json();
-      if(!response.ok||!result.ok)throw new Error(result.error||'Không thể tổng hợp prompt');
-      if(result.prompt!==prompt||typeof result.negativePrompt!=='string'||fill.value!==request.fillMode)
-        throw Error('Hướng dẫn lấp vùng xóa đã thay đổi. Hãy tải lại Studio và kiểm tra trước khi chạy.');
-      confirmedPrompts=await reviewGenerationPrompts(result,{modelId:request.modelId,fillMode:request.fillMode,fillInstruction:request.fillInstruction});
-      if(!confirmedPrompts)return;
-      request.promptEdited=confirmedPrompts.prompt!==result.prompt||
-        confirmedPrompts.negativePrompt!==result.negativePrompt;
-      Object.assign(request,confirmedPrompts);
+    if(useModel&&!quickRemoval){
+      if(!restorePerson)request.previewPrompt=[request.prompt.trim(),request.fillInstruction,deps.$('inpaintPreservationPrompt').value.trim()].filter(Boolean).join('\n');
+      const review=await globalThis.PromptConfirmation.review('inpaint',request,{title:fill.selectedOptions?.[0]?.textContent||'Xóa vật thể',
+        watch:()=>[deps.$('inpaintModelSelect').value,deps.binaryMaskDataUrl(false),deps.binaryMaskDataUrl(false,true)]});
+      if(!review)return;
+      ({confirmedPrompts}=review);confirmedText=confirmedPrompts?.steps.main;
+      if(confirmedText&&!restorePerson){request.promptEdited=review.edited;Object.assign(request,confirmedText);}
     }
     if(fill.value!==request.fillMode||selectedObject.value!==deps.$('accessoryPreset').selectedOptions[0]?.value||
        (request.fillInstruction&&(instruction.value.trim()!==request.fillInstruction||deps.studioResultInstructionsDirty())))
@@ -3152,7 +3114,7 @@ async function runInpaint() {
   deps.setMessage('Đang kiểm tra ảnh và chuẩn bị Inpainting…');
   const wasDisabled=fill.disabled;
   fill.dataset.runningMode=request.fillMode;
-  fill.dataset.runningPrompt=confirmedPrompts?.prompt??instruction.value;
+  fill.dataset.runningPrompt=confirmedText?.prompt??instruction.value;
   fill.disabled=true;
   deps.showStudioResultInstructions();
   const jobId=deps.createJobId('inpaint');deps.setActiveJob(jobId);let jobSucceeded=false,jobError='';
@@ -3205,7 +3167,6 @@ async function runInpaint() {
 }
 return {bindings:{get save(){return save;},set save(value){save=value;},
 get inpaintPromptReviewPending(){return inpaintPromptReviewPending;},set inpaintPromptReviewPending(value){inpaintPromptReviewPending=value;},
-get reviewGenerationPrompts(){return reviewGenerationPrompts;},set reviewGenerationPrompts(value){reviewGenerationPrompts=value;},
 get runInpaint(){return runInpaint;},set runInpaint(value){runInpaint=value;}},steps:[
 function initialize(){
 (inpaintPromptReviewPending = false);
@@ -3332,7 +3293,11 @@ async function detectWithManagedModel(model,garment){
   finally{regionController=null;deps.$('cancelRegionButton').hidden=true;deps.$('regionDetectButton').disabled=false;deps.$('adetailerMaskButton').disabled=false;}
 }
 
-async function runAdetailerRefine(){if(!deps.current)throw new Error('Hãy chọn ảnh cần chỉnh sửa.');if(deps.activeJobId||regionController)throw new Error('Hãy hoàn tất tác vụ hiện tại.');const faces=selectedRegions();if(regionDetection.model!=='adetailer')throw new Error('Hãy tìm khuôn mặt trước.');const jobId=deps.createJobId('adetailer');deps.setActiveJob(jobId);deps.$('adetailerRefineButton').disabled=true;try{const response=await fetch('/api/adetailer-refine',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jobId,sampleId:deps.current.id,faceIndices:faces.map(item=>item.index),strength:Number(deps.$('faceStrength').value),seed:deps.seedForRun('inpaintSeed'),steps:Number(deps.$('inpaintSteps').value),guidance:Number(deps.$('inpaintGuidance').value),count:1,maxSide:768})});const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Không thể tinh chỉnh khuôn mặt');deps.currentRunDirectory=result.directory;deps.$('resultsGrid').innerHTML=`<article class="result-card"><img src="${deps.current.url}" alt="Ảnh gốc"><p>Ảnh gốc</p></article>`+result.results.map((item)=>`<article class="result-card"><img src="${item.image}" alt="ADetailer"><p>ADetailer · seed ${item.seed}</p><button data-seed="${item.seed}">Dùng kết quả này</button></article>`).join('');for(const button of deps.$('resultsGrid').querySelectorAll('[data-seed]'))button.addEventListener('click',()=>deps.selectPrimary(Number(button.dataset.seed),button));deps.$('comparePanel').hidden=true;deps.presentStudioResults(deps.current.url);deps.$('resultsDialog').showModal();deps.setMessage(`ADetailer đã tinh chỉnh ${result.detector.count} khuôn mặt.`,'success');}finally{deps.$('adetailerRefineButton').disabled=false;deps.setActiveJob('');}}
+async function runAdetailerRefine(){if(!deps.current)throw new Error('Hãy chọn ảnh cần chỉnh sửa.');if(deps.activeJobId||regionController)throw new Error('Hãy hoàn tất tác vụ hiện tại.');selectedRegions();if(regionDetection.model!=='adetailer')throw new Error('Hãy tìm khuôn mặt trước.');
+  const read=()=>({sampleId:deps.current?.id,faceIndices:selectedRegions().map(item=>item.index),strength:Number(deps.$('faceStrength').value),steps:Number(deps.$('inpaintSteps').value),guidance:Number(deps.$('inpaintGuidance').value),count:1,maxSide:768});
+  const request={...read(),seed:deps.seedForRun('inpaintSeed')};
+  const review=await globalThis.PromptConfirmation.review('adetailer',request,{title:'Sửa khuôn mặt',watch:read});if(!review)return;
+  const jobId=deps.createJobId('adetailer');deps.setActiveJob(jobId);deps.$('adetailerRefineButton').disabled=true;try{const response=await fetch('/api/adetailer-refine',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...request,jobId,confirmedPrompts:review.confirmedPrompts})});const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Không thể tinh chỉnh khuôn mặt');deps.currentRunDirectory=result.directory;deps.$('resultsGrid').innerHTML=`<article class="result-card"><img src="${deps.current.url}" alt="Ảnh gốc"><p>Ảnh gốc</p></article>`+result.results.map((item)=>`<article class="result-card"><img src="${item.image}" alt="ADetailer"><p>ADetailer · seed ${item.seed}</p><button data-seed="${item.seed}">Dùng kết quả này</button></article>`).join('');for(const button of deps.$('resultsGrid').querySelectorAll('[data-seed]'))button.addEventListener('click',()=>deps.selectPrimary(Number(button.dataset.seed),button));deps.$('comparePanel').hidden=true;deps.presentStudioResults(deps.current.url);deps.$('resultsDialog').showModal();deps.setMessage(`ADetailer đã tinh chỉnh ${result.detector.count} khuôn mặt.`,'success');}finally{deps.$('adetailerRefineButton').disabled=false;deps.setActiveJob('');}}
 return {bindings:{get loadRuntimeModelStatus(){return loadRuntimeModelStatus;},set loadRuntimeModelStatus(value){loadRuntimeModelStatus=value;},
 get regionDetection(){return regionDetection;},set regionDetection(value){regionDetection=value;},
 get regionController(){return regionController;},set regionController(value){regionController=value;},

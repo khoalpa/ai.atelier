@@ -123,6 +123,9 @@ window.MakeupCompare=(()=>{
   async function start(){
     if(running||window.Makeup.isLocked()||globalThis.AtelierApp.inpaintPromptReviewPending||descriptionTryonRunning)return;
     let body;try{body={...window.Makeup.comparisonSource(),comparisonStyles:selectedStyles()};}catch(error){return globalThis.AtelierApp.setMessage(error.message,'error');}
+    let review;try{review=await window.PromptConfirmation.review('makeup-compare',body,{title:'So sánh trang điểm',watch:()=>[window.Makeup.comparisonSource(),selectedStyles()]});}
+    catch(error){return globalThis.AtelierApp.setMessage(error.message,'error');}
+    if(!review)return;body.confirmedPrompts=review.confirmedPrompts;
     const id=globalThis.AtelierApp.createJobId('makeup-compare');jobId=id;running=true;window.Makeup.setExtensionBusy(true);globalThis.AtelierApp.setActiveJob(id);
     show({jobId:id,comparison:true,status:'running',results:[],comparisonEntries:body.comparisonStyles.map(style=>({...style,status:'queued',progress:0}))});
     let status='failed',error='',detached=false;

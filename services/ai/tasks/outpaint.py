@@ -37,6 +37,30 @@ def outpaint_pipeline_kwargs(architecture, *, prompt, negative, image, mask, wid
     return result
 
 
+def outpaint_prompt_steps(body: dict, supports_negative: bool = True) -> list[dict]:
+    """Describe the text of each requested pass; ``used`` marks passes this run mode sends."""
+    from services.ai.prompting.confirmation import define
+    user_prompt = str(body.get("prompt") or "").strip()
+    user_negative = str(body.get("negativePrompt") or "").strip()
+    negative = ", ".join(filter(None, [task_prompt("outpaint", "negative"), user_negative]))
+    mode = body.get("runMode", "complete")
+    def step(key, label, condition=""):
+        text = " ".join(filter(None, [task_prompt(key), user_prompt]))
+        if not supports_negative and negative:
+            text += " " + prompt_template("correctiveExclusions", negative=negative)
+        used = mode != "refine" if key == "outpaint" else mode != "layout"
+        return {**define(key, label, text, negative, condition=condition, supports_negative=supports_negative), "used": used}
+    steps = [step("outpaint", "Mở rộng khung hình")]
+    if body.get("seamRepair", False):
+        steps += [step("outpaint.seam.background", "Sửa đường nối trên nền", "Chỉ chạy khi đường nối đi qua nền."),
+                  step("outpaint.seam.garment", "Sửa đường nối trên trang phục", "Chỉ chạy khi đường nối đi qua trang phục.")]
+    if body.get("detailPass", False):
+        steps.append(step("outpaint.detail", "Tăng chi tiết", "Chỉ chạy khi có vùng ảnh mới cần tăng chi tiết."))
+        if body.get("materialRefine", False):
+            steps.append(step("outpaint.material", "Phục hồi vải", "Chỉ chạy khi nhận ra vải trong phần ảnh mới."))
+    return steps
+
+
 def effective_seam_width(requested, geometry):
     """Keep seam repair proportional to the newly generated strip.
 
@@ -160,8 +184,6 @@ def outpaint(body: dict) -> dict:
     user_negative = str(body.get("negativePrompt") or "").strip()
     if max(len(user_prompt), len(user_negative)) > 16000:
         raise ValueError("Mô tả quá dài; tối đa 16000 ký tự")
-    prompt = " ".join(filter(None, [task_prompt("outpaint"), user_prompt]))
-    negative = ", ".join(filter(None, [task_prompt("outpaint", "negative"), user_negative]))
     model_id = str(body.get("modelId") or "")
     entry = inpaint_model_entry(model_id or None)
     model_path = Path(str(entry["path"])) if entry else INPAINT_MODEL
@@ -270,24 +292,16 @@ def outpaint(body: dict) -> dict:
     pipe._atelier_architecture = architecture
     embedding_cache = PromptEmbeddingCache(pipe)
     supports_negative = bool(profile.get("supportsNegativePrompt", architecture != "flux"))
-    if not supports_negative and negative:
-        prompt += " " + prompt_template("correctiveExclusions", negative=negative)
-    stage_prompts = {}
-    requested_stages = []
-    if body.get('seamRepair', False): requested_stages += ['outpaint.seam.background', 'outpaint.seam.garment']
-    if body.get('detailPass', False): requested_stages += ['outpaint.detail']
-    if body.get('detailPass', False) and body.get('materialRefine', False): requested_stages += ['outpaint.material']
-    for key in requested_stages:
-        text = ' '.join(filter(None, [task_prompt(key), user_prompt]))
-        if not supports_negative and negative:
-            text += ' ' + prompt_template('correctiveExclusions', negative=negative)
-        stage_prompts[key] = text
+    from services.ai.prompting.confirmation import resolve
+    stage_prompts = {step['id']: resolve(body, step) if step['used'] else (step['prompt'], step['negativePrompt'])
+                     for step in outpaint_prompt_steps(body, supports_negative)}
+    prompt, negative = stage_prompts['outpaint']
     # Validate all requested passes before generating a layout, including the
     # later finish of a layout-only request. Never silently discard user text.
     from services.ai.prompting.limits import validate_prompt_limits
-    for key, text in {'outpaint': prompt, **stage_prompts}.items():
+    for key, (text, stage_negative) in stage_prompts.items():
         inputs = {'prompt': text}
-        if supports_negative: inputs['negative_prompt'] = negative
+        if supports_negative: inputs['negative_prompt'] = stage_negative
         elif architecture == 'flux': inputs.update(split_flux_prompts(pipe, text)[0])
         else: inputs['prompt_2'] = text
         try:
@@ -399,14 +413,14 @@ def outpaint(body: dict) -> dict:
                     tile_image,inference_mask,tile_crop=prepare_inference(base.crop(box),local_mask,max_side)
                     prompt_key=('outpaint.seam.'+kind if phase=='outpaint-seam-repair' else
                                 'outpaint.material' if phase=='outpaint-material-refine' else 'outpaint.detail')
-                    tile_prompt=stage_prompts[prompt_key]
-                    tile_kwargs=outpaint_pipeline_kwargs(architecture,prompt=tile_prompt,negative=negative,
+                    tile_prompt,tile_negative=stage_prompts[prompt_key]
+                    tile_kwargs=outpaint_pipeline_kwargs(architecture,prompt=tile_prompt,negative=tile_negative,
                                      image=tile_image,mask=inference_mask,width=tile_image.width,height=tile_image.height,
                                      steps=schedule_steps,guidance=guidance,strength=strength,callback=on_step,
                                      prompt_cache=embedding_cache,control_scale=body.get('controlScale',1.0),
                                      generator=torch.Generator(device='cpu').manual_seed(run_seed+offset*100+region_index))
                     if supports_negative and architecture != "qwen-image-controlnet-inpaint":
-                        tile_kwargs.update(negative_prompt=negative,padding_mask_crop=None)
+                        tile_kwargs.update(negative_prompt=tile_negative,padding_mask_crop=None)
                     if architecture=='flux': tile_kwargs.update(split_flux_prompts(pipe,tile_prompt)[0])
                     elif not supports_negative: tile_kwargs['prompt_2']=tile_prompt
                     with torch.inference_mode(): patch=traced_pipeline_call(pipe,**tile_kwargs).images[0]

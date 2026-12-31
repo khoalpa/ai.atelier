@@ -196,6 +196,16 @@ def body_review(source, candidate, mask, env):
                 issues=list(dict.fromkeys(issues)), requiresVisualReview=True)
 
 
+def prompt_step(settings):
+    """Describe the text an AI skin method sends. Body rebuilding only uses fixed safety text."""
+    from services.ai.prompting.confirmation import define
+    if settings['method'] == 'body-reconstruct':
+        safety = content_safety()
+        return define('main', 'Tái tạo vùng cơ thể', safety['bodyPositive'], safety['bodyNegative'], locked=True)
+    prompt = prompt_text('skin.positive')
+    return define('main', 'Sửa da bằng AI', prompt if settings['preserveTexture'] else prompt.replace('fine pores, ', ''), prompt_text('skin.negative'))
+
+
 def ai(source, mask, settings, env, active, progress, preview=None):
     from services.ai.features.object_removal.service import prepare_region, restore_region
     if not configuration(env['ROOT'])['modelReady']:
@@ -221,7 +231,8 @@ def ai(source, mask, settings, env, active, progress, preview=None):
         if callable(getattr(pipe, 'unload_lora_weights', None)):pipe.unload_lora_weights()
         if not torch.cuda.is_available():
             pipe.to(dtype=torch.float32)
-        safety = content_safety() if settings['method'] == 'body-reconstruct' else None
+        from services.ai.prompting.confirmation import resolve
+        prompt, negative_prompt = resolve({'confirmedPrompts': env.get('confirmedPrompts')}, prompt_step(settings))
         for index, box in enumerate(boxes):
             active()
             # Heal the defect before diffusion so low strength doesn't retain a scar.
@@ -230,12 +241,6 @@ def ai(source, mask, settings, env, active, progress, preview=None):
                 active()
                 progress(index * effective + step_index + 1, len(boxes) * effective)
                 return kwargs
-            if settings['method'] == 'body-reconstruct':
-                prompt = safety['bodyPositive']
-                negative_prompt = safety['bodyNegative']
-            else:
-                prompt = prompt_text('skin.positive') if settings['preserveTexture'] else prompt_text('skin.positive').replace('fine pores, ', '')
-                negative_prompt = prompt_text('skin.negative')
             # Box-based seed is stable between full runs and cropped previews.
             seed = (42 + box[0] * 73856093 + box[1] * 19349663) % 2147483647
             seeds.append(seed)

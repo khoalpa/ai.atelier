@@ -9,11 +9,11 @@ class Element {
   get offsetHeight(){return parseFloat(this.style.height)||0;}
 }
 const fields=Object.fromEntries([...require('./helpers/source').read('app/public/index.html','utf8').matchAll(/id="(makeupCompare[^"]+)"/g)].map(([,id])=>[id,new Element()]));
-const catalog=require('../apps/local-api/domain/catalog/prompt-store').readCatalog().featurePresets['makeup.styles'],calls=[],restored=[],messages=[];
+const catalog=require('../apps/local-api/domain/catalog/prompt-store').readCatalog().featurePresets['makeup.styles'],calls=[],restored=[],messages=[],reviews=[];let declined=false;
 let setup,busy=false,active=false,ready=true,descriptionReady=true,current={style:'natural',styleName:'Màu tham chiếu',lip:'#b23b42',description:'Son đỏ'},resolveRun,lastRequest,lastState;
 const context={Image:class extends Element {constructor(){super('img');}},setTimeout,
   document:{getElementById:id=>fields[id],createElement:tag=>new Element(tag),addEventListener:(_,fn)=>setup=fn},
-  window:{addEventListener(){},Makeup:{catalog:()=>catalog,isLocked:()=>busy||active,comparisonReady:()=>ready,descriptionReady:()=>descriptionReady,
+  window:{addEventListener(){},PromptConfirmation:{review:async(task,request)=>{reviews.push(task);return declined?null:{confirmedPrompts:{version:1,steps:{'style.current':{prompt:'confirmed',negativePrompt:''}}}};}},Makeup:{catalog:()=>catalog,isLocked:()=>busy||active,comparisonReady:()=>ready,descriptionReady:()=>descriptionReady,
     settings:()=>current,comparisonSource:()=>({sampleId:'source',faceIndex:1,editableMask:'red',protectedDetailMask:'blue',sourceSha256:'sha'}),
     setExtensionBusy:value=>busy=value,editAgain:async item=>{restored.push(item);return true;},focus(){}}},
   outputUrl:x=>'/'+x,activateAppView(){},setStudioMode(){},inpaintPromptReviewPending:false,descriptionTryonRunning:false,
@@ -41,7 +41,9 @@ function batch(status,entries,results=[]){return {jobId:lastRequest.jobId,compar
   ready=false;ui.sync();assert(fields.makeupCompareStart.disabled);ready=true;
   descriptionReady=false;await fields.makeupCompareStart.onclick();assert(messages.at(-1).includes('Đọc mô tả'));assert(!lastRequest);
   descriptionReady=true;
-  const run=fields.makeupCompareStart.onclick();assert(lastRequest);current.lip='#ffffff';
+  declined=true;await fields.makeupCompareStart.onclick();assert.deepEqual(reviews,['makeup-compare']);assert(!lastRequest,'Going back must not start the comparison');declined=false;
+  const run=fields.makeupCompareStart.onclick();await new Promise(setImmediate);assert(lastRequest);current.lip='#ffffff';
+  assert.equal(lastRequest.confirmedPrompts.steps['style.current'].prompt,'confirmed');
   assert.equal(lastRequest.comparisonStyles[1].settings.lip,'#b23b42');
   assert.equal(lastRequest.sampleId,'source');assert.equal(lastRequest.faceIndex,1);assert.equal(lastRequest.protectedDetailMask,'blue');
   assert(inputs().every(x=>x.disabled));assert(!fields.makeupCompareCancel.disabled);
