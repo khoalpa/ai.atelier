@@ -1,6 +1,7 @@
 """AI Atelier: models.pipelines."""
 from PIL import Image, ImageFilter, ImageOps
 from pathlib import Path
+import copy
 import cv2
 import gc
 import hashlib
@@ -415,6 +416,37 @@ def _configure_large_pipeline(pipe, family, base_path=None):
 
 def _configure_qwen_memory(pipe, base_path=None):
     _configure_large_pipeline(pipe, 'qwen', base_path)
+
+
+def qwen_start_from_image(pipe, image, strength, steps, generator):
+    """Give Qwen ControlNet Inpainting the image-to-image start its API lacks.
+
+    Without it Qwen redraws the whole selection from pure noise. Returns the call
+    arguments that run only the last `steps` steps from a partly noised `image`.
+    """
+    from diffusers.pipelines.qwenimage.pipeline_qwenimage import calculate_shift
+    from diffusers.utils.torch_utils import randn_tensor
+    total = max(steps, round(steps / strength))
+    sigmas = np.linspace(1.0, 1 / total, total)[total - steps:]
+    # The scheduler shifts the schedule by image size; noise the image to the level it will start from.
+    scheduler, config = copy.deepcopy(pipe.scheduler), pipe.scheduler.config
+    tokens = (image.width // 16) * (image.height // 16)
+    scheduler.set_timesteps(sigmas=sigmas, device="cpu", mu=calculate_shift(
+        tokens, config.get("base_image_seq_len", 256), config.get("max_image_seq_len", 4096),
+        config.get("base_shift", 0.5), config.get("max_shift", 1.15)))
+    level = float(scheduler.sigmas[0])
+    vae, device = pipe.vae, pipe._execution_device
+    pixels = pipe.image_processor.preprocess(image, height=image.height, width=image.width).unsqueeze(2)
+    with torch.inference_mode():
+        clean = vae.encode(pixels.to(device=device, dtype=vae.dtype)).latent_dist.mode().float()
+    mean, std = (torch.tensor(value, device=clean.device).view(1, -1, 1, 1, 1)
+                 for value in (vae.config.latents_mean, vae.config.latents_std))
+    clean = (clean - mean) / std
+    noise = randn_tensor(clean.shape, generator=generator, device=clean.device, dtype=clean.dtype)
+    latents = ((1 - level) * clean + level * noise).permute(0, 2, 1, 3, 4)
+    batch, _, channels, height, width = latents.shape
+    return dict(latents=pipe._pack_latents(latents, batch, channels, height, width),
+                sigmas=sigmas, num_inference_steps=steps)
 
 
 def configure_vae_memory(pipe):

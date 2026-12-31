@@ -251,6 +251,25 @@ def color_candidate(source, masks, settings, variant):
     return Image.fromarray(np.rint(result).clip(0,255).astype(np.uint8))
 
 
+def settle_ai(source, candidate, allowed, marks, masks, face_width):
+    """Blend AI makeup into the photo: soft outer edge, and skin marks tinted like the skin around them.
+
+    Pasting the original pixels of a mark back onto made-up skin leaves dark specks.
+    """
+    base=np.asarray(source).astype(np.float32);change=np.asarray(candidate).astype(np.float32)-base
+    area=np.asarray(allowed)>0;spots=(np.asarray(marks)>0)&area;usable=(area&~spots).astype(np.float32)
+    reach=max(3.,face_width*.012);blur=lambda a:cv2.GaussianBlur(a,(0,0),reach)
+    around=blur(change*usable[:,:,None])/np.maximum(blur(usable),1e-3)[:,:,None]
+    edge=cv2.GaussianBlur(spots.astype(np.float32),(0,0),1.)[:,:,None]
+    change=change*(1-edge)+around*edge
+    # Lips, eyes and brows keep their crisp outline; skin fades out towards the edge of the selection.
+    outline,_=cv2.findContours(area.astype(np.uint8),cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_NONE)
+    filled=np.pad(cv2.drawContours(np.zeros(area.shape,np.uint8),outline,-1,1,cv2.FILLED),1)
+    ramp=np.minimum(cv2.distanceTransform(filled,cv2.DIST_L2,3)[1:-1,1:-1]/max(3.,face_width*.06),1);ramp=ramp*ramp*(3-2*ramp)
+    for part in ('lips','eyes','brows'):ramp[np.asarray(masks[part])>0]=1
+    return Image.fromarray(np.rint(base+change*ramp[:,:,None]).clip(0,255).astype(np.uint8))
+
+
 def prompt_step(settings):
     """Describe the one text the AI renderer sends; the colour renderer sends none."""
     from services.ai.prompting.confirmation import define
@@ -259,7 +278,7 @@ def prompt_step(settings):
 
 def ai_candidates(source, masks, allowed, box, settings, env, active, progress):
     import torch
-    from services.ai.features.object_removal.service import prepare_region, restore_region
+    from services.ai.features.object_removal.service import fill_latent_cells, prepare_region, restore_region
     from services.ai.prompting.confirmation import resolve
     if not skin_retouch.configuration(env['ROOT'])['modelReady']:raise ValueError('Chưa có model trang điểm AI. Có thể chọn Phủ màu giữ chi tiết.')
     for name in ('release_inpaint','release_tryon','release_text_to_image'):env[name]()
@@ -281,12 +300,15 @@ def ai_candidates(source, masks, allowed, box, settings, env, active, progress):
             patch,selection,size=prepare_region(conditioned,allowed,box,768,erase_conditioning=False)
             def step(pipeline,index,timestep,kwargs):
                 active();progress(variant*effective+index+1,env.get('makeup_variant_count',2)*effective);return kwargs
+            generator=torch.Generator('cpu').manual_seed(settings['seed']+variant)
             call_kwargs=dict(prompt=prompt,negative_prompt=negative,width=patch.width,height=patch.height,
-                num_inference_steps=steps,generator=torch.Generator('cpu').manual_seed(settings['seed']+variant),
+                num_inference_steps=steps,generator=generator,
                 callback_on_step_end=step,callback_on_step_end_tensor_inputs=['latents'])
             if getattr(pipe,'_atelier_architecture','')=='qwen-image-controlnet-inpaint':
-                call_kwargs.update(control_image=patch,control_mask=selection,true_cfg_scale=4.5,
-                    controlnet_conditioning_scale=1.0)
+                # Brushed or protected areas can perforate the mask; run() restores them from the source.
+                # Start from the tinted photo: from pure noise Qwen would paint another face.
+                call_kwargs.update(control_image=patch,control_mask=fill_latent_cells(selection),true_cfg_scale=4.5,
+                    controlnet_conditioning_scale=1.0,**env['qwen_start_from_image'](pipe,patch,strength,effective,generator))
             else:
                 call_kwargs.update(image=patch,mask_image=selection,strength=strength,guidance_scale=4.5)
             with torch.inference_mode():
@@ -321,7 +343,9 @@ def run(body, env, variant_count=2):
     manual_protected=protected.copy()
     selected=enhancement.read_mask(body.get('editableMask'),source.size,255 if not settings['limitSelection'] else 0)
     protection=np.maximum(np.asarray(protected),np.asarray(keep))
-    if settings['preserveFeatures']:protection=np.maximum(protection,np.asarray(feature_mask(source,masks['base'])))
+    marks=feature_mask(source,masks['base']) if settings['preserveFeatures'] else Image.new('L',source.size)
+    # The AI renderer repaints the skin, so settle_ai() keeps the marks by tinting them instead.
+    if settings['renderer']!='ai':protection=np.maximum(protection,np.asarray(marks))
     union=np.maximum.reduce([np.asarray(masks[part]) for part in settings['parts'] if settings['strengths'][part]>0])
     if settings['limitSelection']:union=np.minimum(union,np.asarray(selected))
     else:selected=Image.fromarray(union.copy())
@@ -346,6 +370,7 @@ def run(body, env, variant_count=2):
                 if settings['renderer']=='ai':
                     amount=np.maximum.reduce([(np.asarray(masks[p])>0)*settings['strengths'][p]/100 for p in settings['parts']])[:,:,None]
                     candidate=Image.fromarray(np.rint(np.asarray(source)*(1-amount)+np.asarray(candidate)*amount).clip(0,255).astype(np.uint8))
+                    candidate=settle_ai(source,candidate,allowed,marks,masks,box[2]-box[0])
                 _,result,metrics=enhancement.composite(source,candidate,allowed,dict(method='makeup',scale=1))
                 if alpha is not None:result.putalpha(alpha)
                 if settings['preview']:result=result.crop(crop)

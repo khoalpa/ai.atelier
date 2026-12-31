@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
@@ -109,26 +110,68 @@ class MakeupTests(unittest.TestCase):
         self.env['makeup_ai']=lambda *a:iter([self.image.resize((40,40))])
         with self.assertRaisesRegex(RuntimeError,'Kích thước'):self.run_image(renderer='ai')
         self.assertFalse((self.root/'outputs').exists())
-    def test_qwen_ai_uses_controlnet_inpaint_arguments(self):
-        masks,protected,box=m.region_masks(self.points,self.image.size)
-        allowed=Image.new('L',self.image.size,255)
+    def render_with_qwen(self,masks,allowed,box,**options):
         pipe=Mock(_atelier_architecture='qwen-image-controlnet-inpaint')
         self.env.update(INPAINT_MODEL=self.root/'qwen-inpaint',load_inpaint_pipe=Mock(return_value=pipe),
             release_inpaint=Mock(),release_tryon=Mock(),release_text_to_image=Mock(),
+            qwen_start_from_image=Mock(side_effect=lambda pipe,image,strength,steps,generator:dict(latents=image,sigmas=strength,num_inference_steps=steps)),
             torch=SimpleNamespace(cuda=SimpleNamespace(is_available=lambda:False),float32='float32',
                 inference_mode=contextlib.nullcontext,Generator=lambda _:SimpleNamespace(manual_seed=lambda seed:seed)))
         def generate(loaded,**kwargs):
-            kwargs['callback_on_step_end'](loaded,0,0,{})
+            for index in range(kwargs['num_inference_steps']):kwargs['callback_on_step_end'](loaded,index,0,{})
             return SimpleNamespace(images=[kwargs['control_image']])
         self.env['traced_pipeline_call']=Mock(side_effect=generate)
-        settings=m.options(dict(faceIndex=0,style='artistic',renderer='ai'),self.root)
+        settings=m.options(dict(faceIndex=0,style='artistic',renderer='ai',**options),self.root)
         with patch.object(m.skin_retouch,'configuration',return_value={'modelReady':True}):
-            result=next(m.ai_candidates(self.image,masks,allowed,box,settings,self.env,lambda:None,lambda *args:None))
-        kwargs=self.env['traced_pipeline_call'].call_args.kwargs
+            self.steps=[]
+            result=next(m.ai_candidates(self.image,masks,allowed,box,settings,self.env,lambda:None,lambda *args:self.steps.append(args)))
+        return result,self.env['traced_pipeline_call'].call_args.kwargs
+    def test_qwen_ai_uses_controlnet_inpaint_arguments(self):
+        masks,_,box=m.region_masks(self.points,self.image.size)
+        result,kwargs=self.render_with_qwen(masks,Image.new('L',self.image.size,255),box)
         self.assertEqual(result.size,self.image.size)
         self.assertIn('control_image',kwargs);self.assertIn('control_mask',kwargs)
         self.assertNotIn('image',kwargs);self.assertNotIn('mask_image',kwargs)
         self.assertEqual(kwargs['true_cfg_scale'],4.5)
+    def test_qwen_starts_from_the_tinted_photo_not_from_noise(self):
+        # Qwen has no strength argument. Without an explicit start it repainted the
+        # whole face as another person and ignored the chosen colours and intensity.
+        masks,_,box=m.region_masks(self.points,self.image.size);allowed=masks['base'];used={}
+        for intensity in ('light','medium','bold'):
+            _,kwargs=self.render_with_qwen(masks,allowed,box,intensity=intensity)
+            used[intensity]=kwargs['sigmas'];self.assertIs(kwargs['latents'],kwargs['control_image'])
+            self.assertEqual((kwargs['num_inference_steps'],self.steps[0],self.steps[-1]),(16,(1,32),(16,32)))
+        self.assertLess(used['light'],used['medium']);self.assertLess(used['medium'],used['bold']);self.assertLess(used['bold'],1)
+    def test_ai_marks_follow_the_makeup_without_dark_specks(self):
+        # A freckle pasted back unchanged on lighter made-up skin showed as a dark speck.
+        masks,keep,box=m.region_masks(self.points,self.image.size)
+        clear=np.argwhere(cv2.erode((np.asarray(masks['base'])>0).astype(np.uint8),np.ones((61,61),np.uint8))>0)
+        draw=ImageDraw.Draw(self.image)
+        for y,x in clear[::max(1,len(clear)//25)].tolist():draw.ellipse((x-2,y-2,x+2,y+2),fill=tuple(int(v*.7) for v in self.image.getpixel((x,y))))
+        self.image.save(self.path)
+        lighter=Image.fromarray((np.asarray(self.image).astype(int)+25).clip(0,255).astype(np.uint8))
+        self.env['makeup_ai']=lambda *a:iter([lighter,lighter])
+        blue=Image.new('L',self.image.size);center=(box[0]+(box[2]-box[0])//2,box[1]+(box[3]-box[1])//6)
+        ImageDraw.Draw(blue).ellipse((center[0]-12,center[1]-12,center[0]+12,center[1]+12),fill=255)
+        report=self.run_image(renderer='ai',protectedDetailMask=m.encode(blue))
+        source=np.asarray(self.image).astype(int);change=np.asarray(Image.open(self.root/report['results'][0]['file'])).astype(int)-source
+        marks=np.asarray(m.feature_mask(self.image,masks['base']))>0
+        inside=cv2.erode((np.asarray(masks['base'])>0).astype(np.uint8),np.ones((61,61),np.uint8))>0
+        inside&=(cv2.dilate(np.maximum(np.asarray(blue),np.asarray(keep)),np.ones((15,15),np.uint8))==0)&(source.max(2)<225)
+        self.assertGreater((marks&inside).sum(),50)
+        self.assertLess(abs(change[marks&inside].mean()-change[~marks&inside].mean()),3)
+        # The brushed protection, eyes and mouth stay identical, and skin has no visible border.
+        self.assertFalse(change[(np.asarray(blue)>0)|(np.asarray(keep)>0)].any())
+        area=np.asarray(masks['base'])>0;rim=area&(cv2.erode(area.astype(np.uint8),np.ones((3,3),np.uint8))==0)
+        rim&=cv2.dilate(np.maximum.reduce([np.asarray(masks[p]) for p in ('lips','eyes','brows')]+[np.asarray(keep),np.asarray(blue)]),np.ones((9,9),np.uint8))==0
+        self.assertLess(np.abs(change[rim]).max(),4)
+    def test_qwen_mask_has_no_holes_smaller_than_a_latent_cell(self):
+        # Preserved freckles and pores perforate the makeup mask. Qwen blacks out
+        # masked pixels but reads the mask once per cell, so holes became black specks.
+        masks,_,box=m.region_masks(self.points,self.image.size)
+        allowed=np.array(masks['base']);allowed[::9,::9]=0;allowed[1::9,1::9]=0
+        sent=np.asarray(self.render_with_qwen(masks,Image.fromarray(allowed),box)[1]['control_mask'])
+        self.assertTrue((np.kron(sent[::16,::16],np.ones((16,16),np.uint8))==sent).all())
     def test_faces_sorted_selection_and_unselected_untouched(self):
         other=self.points+np.array([400,0],np.float32)
         wider=Image.new('RGB',(1200,1024));wider.paste(self.image,(0,0));wider.save(self.path);self.image=wider

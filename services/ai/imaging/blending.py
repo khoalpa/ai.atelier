@@ -409,16 +409,12 @@ def repair_local_seams(source: Image.Image, result: Image.Image, hard_mask: Imag
 
 def _qwen_seam_patch(pipe, image, mask, *, prompt, negative, steps, generator, on_step=None, padding=64, max_side=768):
     """Regenerate the masked band in a padded crop, the way Qwen ControlNet Inpainting expects it."""
-    from services.ai.features.object_removal.service import prepare_region, restore_region
+    from services.ai.features.object_removal.service import fill_latent_cells, prepare_region, restore_region
     left, top, right, bottom = mask.getbbox()
     box = (max(0, left - padding), max(0, top - padding), min(image.width, right + padding), min(image.height, bottom + padding))
     patch, selection, size = prepare_region(image, mask, box, max_side, erase_conditioning=False)
-    # Qwen blacks out masked pixels, then samples the mask once per latent cell.
-    # Fill whole cells so a thin band is neither skipped nor left partly black;
-    # the caller still composites only the original band.
-    cell = 16
-    cells = np.asarray(selection).reshape(selection.height // cell, cell, selection.width // cell, cell).max(axis=(1, 3))
-    selection = Image.fromarray(np.kron(cells, np.ones((cell, cell), np.uint8)))
+    # The caller still composites only the original band.
+    selection = fill_latent_cells(selection)
 
     def step_end(pipeline, index, timestep, callback_kwargs):
         if on_step:
