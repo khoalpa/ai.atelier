@@ -447,12 +447,12 @@ def inpaint(body: dict) -> dict:
         if body.get('repairContactEdge') is True:
             seam = contact_seam(source,composite_mask,protected)
         if shadow is not None or seam is not None:
-            extended = np.array(composite_mask)
+            allowed = np.array(composite_mask)
             for label, region in (('shadowPixels',shadow),('seamPixels',seam)):
                 if region is not None:
-                    extended[region[0],region[1]] = 255
+                    allowed[region[0],region[1]] = 255
                     mask_cleanup_metrics[label] = len(region[0])
-            allowed_mask = Image.fromarray(extended)
+            allowed_mask = Image.fromarray(allowed)
             composite_mask.save(run_dir / 'object_mask.png')
     allowed_mask.save(run_dir / "editable_mask.png")
     mask.save(run_dir / "removal_mask.png")

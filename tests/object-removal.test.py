@@ -286,6 +286,27 @@ with tempfile.TemporaryDirectory() as folder:
             for key in ('textureRecovery','textureRecoveryAmount','structuralRefine','removalChecks','autoRetry','totalEffectiveSteps'):
                 assert after[key]==before[key], key
         ns['persist_job_request']=lambda *a:None
+        # A red object stands on a light table and leaves a shadow in front of it.
+        scene=Image.new('RGB',(840,480),(55,55,55))
+        scene.paste((180,180,180),(0,360,840,480))
+        scene.paste((90,90,90),(300,361,540,384))
+        scene.paste((190,35,35),(210,40,630,360))
+        scene.save(root/'shadow.png')
+        selected=Image.new('L',scene.size); selected.paste(255,(210,40,630,360))
+        source_sample,source_mask=ns['safe_sample'],ns['decode_mask']
+        ns['safe_sample'],ns['decode_mask']=lambda _:root/'shadow.png',lambda *a:selected
+        for engine in ('auto','local'):
+            plain=ns['inpaint']({**request,'removalEngine':engine})
+            output=ns['inpaint']({**request,'removalEngine':engine,'removeContactShadow':True,'repairContactEdge':True})
+            assert Image.open(root/plain['results'][0]['file']).getpixel((420,375))==(90,90,90)
+            assert min(Image.open(root/output['results'][0]['file']).getpixel((420,375)))>150, 'The shadow is still there'
+            result=output['results'][0]
+            assert result['outsideMaskMAE']==0 and result['removalCheck']['quality']['score'] is not None
+            run=root/output['directory']
+            assert json.loads((run/'metadata.json').read_text(encoding='utf8'))['maskCleanup']['shadowPixels']>0
+            assert Image.open(run/'editable_mask.png').getpixel((420,375))==255
+            assert Image.open(run/'object_mask.png').getpixel((420,375))==0
+        ns['safe_sample'],ns['decode_mask']=source_sample,source_mask
         calls.clear()
         def cancel_after_first_region(_):
             if calls: raise RuntimeError('cancelled-between-regions')
