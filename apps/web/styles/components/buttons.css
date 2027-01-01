@@ -56,15 +56,13 @@ button.primary,
 
 .panel-heading-actions button,
 .canvas-toolbar button,
-.job-foot button,
 .studio-readiness button,
 .llm-assist-button,
 .registered-path button,
 .reset-grid button,
 .registered-actions details > summary,
 .registered-actions details > button,
-.studio-mode-switch button,
-.job-foot button {
+.studio-mode-switch button {
   min-height: var(--button-height-sm);
   padding: var(--button-padding-sm-y) var(--button-padding-sm-x);
 }
@@ -76,7 +74,6 @@ button.primary,
 .panel-heading-actions,
 .canvas-image-actions,
 .canvas-empty-state > div,
-.job-foot > div,
 .studio-mode-switch,
 .mask-guide-actions,
 .model-manager-tabs,
