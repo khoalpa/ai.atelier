@@ -1,0 +1,13 @@
+  <aside id="assistantPanel" class="assistant-panel" hidden aria-label="Trợ lý sáng tác">
+    <div class="assistant-heading">
+      <h2>Trợ lý sáng tác</h2>
+      <button id="assistantClear" type="button" title="Cuộc trò chuyện không được lưu lại">Làm mới</button>
+      <button id="assistantClose" type="button" aria-label="Đóng trợ lý" title="Đóng trợ lý">×</button>
+    </div>
+    <div id="assistantLog" class="assistant-log" role="log" aria-live="polite"></div>
+    <form id="assistantForm" class="assistant-form">
+      <label for="assistantInput">Yêu cầu của bạn</label>
+      <textarea id="assistantInput" rows="2" maxlength="500"></textarea>
+      <div class="button-row"><button id="assistantSend" class="primary" type="submit">Gửi</button><button id="assistantStop" type="button" hidden>Dừng</button></div>
+    </form>
+  </aside>

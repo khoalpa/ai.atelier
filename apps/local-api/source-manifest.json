@@ -1,6 +1,9 @@
 [
   "composition/runtime-dependencies.js",
   "configuration.js",
+  "domain/assistant/assistant-plan.js",
+  "domain/assistant/intents.js",
+  "domain/assistant/language.js",
   "domain/catalog/catalog-inspector.js",
   "domain/catalog/catalog-library.js",
   "domain/catalog/catalog-schema.js",

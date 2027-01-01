@@ -243,6 +243,15 @@ async function handleRequest(req, res) {
   if (req.method === 'GET' && pathname === '/api/character-config') {const [health,ollama]=await Promise.all([deps.readAiGet('/health'),deps.readOllamaModels()]);return deps.send(res,200,JSON.stringify({ok:true,...(health.character||{}),serviceReady:health.characterVersion===1,serviceError:health.characterVersion===1?null:health.error||"Dịch vụ AI chưa hỗ trợ tác vụ nhân vật.",plannerReady:ollama.models.some(m=>m.name===deps.MAKEUP_LLM_MODEL||m.model===deps.MAKEUP_LLM_MODEL)}));}
   if (req.method === 'POST' && ['/api/character-analyze','/api/character-preview','/api/character-render','/api/character-regenerate'].includes(pathname)) return deps.proxyToAi(req,res,pathname.slice(4),30*1024*1024);
   if (req.method === 'POST' && pathname === '/api/character-refine') {try{return deps.send(res,200,JSON.stringify(await require('../domain/character/character-refine').refine(await deps.parseJson(req,16384),deps.requestLocalLlm,deps.MAKEUP_LLM_MODEL)));}catch(e){return deps.send(res,400,JSON.stringify({ok:false,error:e.message}));}}
+  if (req.method === 'POST' && pathname === '/api/assistant/plan') {
+    const stopped=new AbortController();res.once('close',()=>stopped.abort());
+    const ask=async payload=>{
+      if(deps.listJobs().some(job=>['running','cancelling','queued'].includes(job.status)))throw Object.assign(Error('Đợi tác vụ ảnh đang chạy xong rồi gửi lại.'),{code:'BUSY'});
+      return deps.requestLocalLlm(payload,60000,stopped.signal);
+    };
+    try{return deps.send(res,200,JSON.stringify(await require('../domain/assistant/assistant-plan').plan(await deps.parseJson(req,8192),ask,deps.PROMPT_LLM_MODEL)));}
+    catch(error){if(!res.destroyed)deps.send(res,error.code==='BUSY'?409:400,JSON.stringify({ok:false,error:error.message}));return;}
+  }
   if (req.method === 'POST' && pathname === '/api/character-plan') {try{return deps.send(res,200,JSON.stringify(await require('../domain/character/character-plan').plan(await deps.parseJson(req,8192),deps.requestLocalLlm,deps.MAKEUP_LLM_MODEL)));}catch(e){return deps.send(res,400,JSON.stringify({ok:false,error:e.message}));}}
   if (pathname === '/api/character-presets' && ['GET','POST'].includes(req.method)) {try{const store=require('../domain/character/character-presets');const file=deps.path.join(deps.ROOT,'workspace','character-presets.json');return deps.send(res,200,JSON.stringify(req.method==='GET'?store.read(file):store.save(file,await deps.parseJson(req,32768))));}catch(e){return deps.send(res,400,JSON.stringify({ok:false,error:e.message}));}}
   if (req.method === 'POST' && pathname === '/api/makeup-compare') return deps.proxyToAi(req,res,'/makeup-compare',30*1024*1024);

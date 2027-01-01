@@ -270,6 +270,8 @@ window.RemovalTools = (() => {
     $('refineSelection').onclick=safe(refine);$('mirrorPick').onclick=safe(mirror);
     const search=protect=>{
       const panel=$('regionDetectButton').closest('details');panel.open=true;
+      // Basic mode hides this panel; searching by name needs it there too.
+      panel.classList.remove('expert-only');
       $('regionMergeMode').value=protect?'protect':'replace';
       if(protect){$('yoloClasses').value=$('protectKind').value;$('regionDetectButton').click();}
       else $('yoloClasses').focus();

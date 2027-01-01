@@ -91,16 +91,18 @@ function assertCompleteLlmResult(result, tokenLimit) {
   }
 }
 
-function requestLocalLlm(payload, timeoutMs = 90000) {
+function requestLocalLlm(payload, timeoutMs = 90000, signal) {
   const target = new URL('/api/chat', deps.LLM_BASE_URL);
   if (!['http:', 'https:'].includes(target.protocol)) return Promise.reject(new Error('Địa chỉ LLM không hợp lệ'));
   return new Promise((resolve, reject) => {
-    const data = Buffer.from(JSON.stringify(payload), 'utf8');
+    // Without keep_alive the language model stays in VRAM for minutes and the
+    // image models have to work around it.
+    const data = Buffer.from(JSON.stringify({keep_alive: 0, ...payload}), 'utf8');
     const transport = target.protocol === 'https:' ? require('https') : deps.http;
     const request = transport.request({
       hostname: target.hostname, port: target.port || (target.protocol === 'https:' ? 443 : 80),
       path: target.pathname, method: 'POST',
-      headers: {'Content-Type':'application/json','Content-Length':data.length},
+      headers: {'Content-Type':'application/json','Content-Length':data.length}, signal,
     }, (response) => {
       let responseBody = '';
       response.on('data', (chunk) => { responseBody += chunk; if (Buffer.byteLength(responseBody) > 2 * 1024 * 1024) request.destroy(new Error('Phản hồi LLM quá lớn')); });

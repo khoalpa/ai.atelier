@@ -40,6 +40,7 @@
   <link rel="stylesheet" href="/styles/components/toggles.css">
   <link rel="stylesheet" href="/styles/settings-unified.css">
   <link rel="stylesheet" href="/styles/clothing-preview.css">
+  <link rel="stylesheet" href="/styles/assistant.css">
 </head>
 
 <body>
@@ -58,6 +59,7 @@
       <button class="nav-item" data-view="prompts"><span aria-hidden="true">⌘</span> Prompt</button>
     </nav>
     <div class="header-actions">
+      <button id="assistantToggle" class="assistant-toggle" type="button" aria-expanded="false" aria-controls="assistantPanel">Trợ lý</button>
       <button id="helpButton" class="icon-button" aria-label="Hướng dẫn">?</button>
       <button class="icon-button settings-nav" data-view="settings" aria-label="Cài đặt và quản trị" title="Cài đặt và quản trị">⚙</button>
       <button id="restartAppButton" class="icon-button" type="button" aria-label="Khởi động lại ứng dụng" title="Khởi động lại ứng dụng">↻</button>
@@ -1129,6 +1131,20 @@
 
   <div id="operationalCommandHost" hidden aria-hidden="true"></div>
 
+  <aside id="assistantPanel" class="assistant-panel" hidden aria-label="Trợ lý sáng tác">
+    <div class="assistant-heading">
+      <h2>Trợ lý sáng tác</h2>
+      <button id="assistantClear" type="button" title="Cuộc trò chuyện không được lưu lại">Làm mới</button>
+      <button id="assistantClose" type="button" aria-label="Đóng trợ lý" title="Đóng trợ lý">×</button>
+    </div>
+    <div id="assistantLog" class="assistant-log" role="log" aria-live="polite"></div>
+    <form id="assistantForm" class="assistant-form">
+      <label for="assistantInput">Yêu cầu của bạn</label>
+      <textarea id="assistantInput" rows="2" maxlength="500"></textarea>
+      <div class="button-row"><button id="assistantSend" class="primary" type="submit">Gửi</button><button id="assistantStop" type="button" hidden>Dừng</button></div>
+    </form>
+  </aside>
+
   <aside id="activityCenter" class="activity-center" hidden aria-live="polite">
     <button id="activityCollapse" class="studio-command-toggle activity-collapse-toggle" type="button" aria-expanded="true" aria-label="Thu gọn thông báo tác vụ" title="Thu gọn thông báo tác vụ"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g class="command-icon-collapse"><path d="M4 4l6 6M10 5v5H5M20 20l-6-6M14 19v-5h5"/></g><g class="command-icon-expand"><path d="M10 10 4 4M4 9V4h5M14 14l6 6M20 15v5h-5"/></g></svg></button>
     <div class="activity-summary">
@@ -1384,6 +1400,7 @@
   <script src="/acceptance.js"></script>
   <script src="/creative-review.js"></script>
   <script src="/backup-ui.js"></script>
+  <script src="/assistant.js"></script>
   <script src="/app.js"></script>
   <script src="/prompt-quality.js"></script>
   <script src="/prompt-builder.js"></script>

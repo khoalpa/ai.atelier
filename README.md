@@ -135,6 +135,7 @@ Nhật ký vận hành được ghi trong `workspace/logs`. Sau khi cập nhật
 - **Mở rộng ảnh:** outpainting theo từng cạnh hoặc khung hình mới, kèm kiểm tra đường nối, chất liệu và vùng bảo vệ.
 - **Xóa vật thể:** tạo hoặc tinh chỉnh mask, tái tạo nền và so sánh kết quả.
 - **Thay trang phục:** dùng ảnh tham chiếu hoặc mô tả, hỗ trợ nhiều loại trang phục, bảo vệ danh tính và kiểm tra chất lượng tự động.
+- **Trợ lý sáng tác:** viết yêu cầu bằng tiếng Việt, trợ lý chọn công cụ và điền thiết lập Studio; người dùng kiểm tra rồi tự bấm tạo ảnh. Cuộc trò chuyện không được lưu.
 - **Tự động và hàng loạt:** xếp hàng nhiều ảnh, dừng/tiếp tục, duyệt từng kết quả và chạy lại có mục tiêu.
 - **Quản trị cục bộ:** quản lý model, prompt, LoRA, benchmark, bản sao lưu và gói phát hành offline.
 

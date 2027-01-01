@@ -29,6 +29,7 @@
     "acceptance.js",
     "creative-review.js",
     "backup-ui.js",
+    "assistant.js",
     "app.js",
     "prompt-quality.js",
     "prompt-builder.js",
@@ -1494,6 +1495,7 @@
     "manual-workflow.js",
     "manual-editor.js",
     "shared-regions.js",
-    "safe-exit.js"
+    "safe-exit.js",
+    "assistant.js"
   ]
 }
