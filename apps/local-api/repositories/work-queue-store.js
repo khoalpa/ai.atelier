@@ -289,6 +289,8 @@ function createQueueStore(root) {
       return q;
     });
   }
-  return { get, list, warm, action, schedulingRows };
+  // Deleting saved work waits its turn, so no queue starts between the check and the deletion.
+  const exclusive = (fn) => serial(async () => fn());
+  return { get, list, warm, action, schedulingRows, exclusive };
 }
 module.exports = { createQueueStore };

@@ -59,6 +59,11 @@ window.CharacterExtra=(()=>{
   function persist(){
     try{localStorage.setItem(key,JSON.stringify(queue.map(({overlay,...row})=>row)));}catch{api.notice('Bộ nhớ trình duyệt đã đầy; danh sách này chỉ giữ trong phiên hiện tại.','error');}
   }
+  // A row reconnects to its last run by id. Without that record it has to start a new one.
+  function forgetJobs(ids){
+    const rows=queue.filter(row=>row.jobId&&!row.results&&ids.includes(row.jobId));if(!rows.length)return;
+    for(const row of rows)delete row.jobId;persist();
+  }
   function transfer(q,from,to){
     const center=p=>[(p[11][0]+p[12][0])/2,(p[11][1]+p[12][1])/2],height=p=>Math.hypot((p[5][0]+p[6][0]-p[11][0]-p[12][0])/2,(p[5][1]+p[6][1]-p[11][1]-p[12][1])/2),width=p=>Math.hypot(p[5][0]-p[6][0],p[5][1]-p[6][1]),a=center(from),b=center(to);
     const sx=width(to)/Math.max(.01,width(from)),sy=height(to)/Math.max(.01,height(from));
@@ -150,6 +155,7 @@ window.CharacterExtra=(()=>{
     el('characterRefine').onclick=refine;el('characterBatchAdd').onclick=addBatch;el('characterBatchRun').onclick=runBatch;el('characterBatchStop').onclick=()=>{stop=true;if(typeof WorkQueue!=='undefined')WorkQueue.stop().catch(e=>api.notice(e.message,'error'));el('characterBatchStop').textContent='Sẽ dừng sau ảnh hiện tại';};
     el('characterBatchRefresh').onclick=async()=>{try{const r=await fetch('/api/images'),data=await r.json(),items=Array.isArray(data)?data:data.images||[];select('characterBatchImages',items.map(i=>[i.id,i.name||i.id]));}catch(e){api.notice(e.message,'error');}};el('characterBatchRefresh').click();
     try{queue=JSON.parse(localStorage.getItem(key)||'[]').slice(0,12).map(row=>({...row,approved:false,status:row.results?'Hoàn tất':'Kiểm tra lại ảnh trước khi chạy tiếp.'}));}catch{queue=[];}
+    globalThis.addEventListener('atelier:jobs-deleted',event=>forgetJobs(event.detail));
     renderQueue();loadIndividual();
   }
   return {setup,settings,people:refreshPeople,reset,restore,running:()=>running,configuration:value=>{if(value.poses)catalogPoses=Object.entries(value.poses);if(api)loadIndividual();if(el('characterQualityRecovery')){el('characterQualityRecovery').title=value.qualityRecoveryReady?'Nhận diện trang phục cục bộ đã sẵn sàng.':'Giữ màu vải cần model nhận diện trang phục IDM-VTON; làm dịu đường ghép vẫn hoạt động.';}}};

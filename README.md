@@ -26,7 +26,7 @@ Chạy từ thư mục dự án trong PowerShell trên máy đã cài môi trư�
 
 - **Hàng đợi** lấy thông tin lập lịch trực tiếp từ SQLite. Khi tính thời gian chờ, ứng dụng lấy tối đa 10 mẫu cùng loại trong 100 lô hoàn tất gần đây. Khi không đủ dữ liệu, thời gian chờ có thể chưa hiển thị.
 - **Phục hồi** kiểm tra tiến trình giữ hàng đợi trước khi tiếp quản. Nếu máy chủ AI chưa nhận diện được mã đã gửi, ứng dụng tra lại trạng thái có giới hạn. Khi vẫn không xác nhận được kết quả, hàng đợi tạm dừng để tránh tạo ảnh trùng. Kiểm tra kết quả đã lưu trước khi tạo lô mới. Chạy `node --test tests/queue-crash.test.js tests/workflow-executor.test.js` để thử phục hồi với dịch vụ AI giả lập.
-- **Hoạt động** hỗ trợ tìm tiếng Việt không dấu theo mã, ảnh, seed và nội dung lỗi. Chọn **Lỗi** để chỉ xem tác vụ thất bại. **Xóa bộ lọc** đưa danh sách về trạng thái ban đầu.
+- **Hoạt động** hỗ trợ tìm tiếng Việt không dấu theo mã, ảnh, seed và nội dung lỗi. Chọn **Lỗi** để chỉ xem tác vụ thất bại. **Xóa bộ lọc** đưa danh sách về trạng thái ban đầu. Nút **Xóa** trên mỗi thẻ xóa một tác vụ hoặc một lô; **Xóa lịch sử…** xóa hàng loạt theo loại và thời gian. Ảnh đã tạo luôn được giữ, nhưng lịch sử đã xóa không khôi phục được.
 - **Đo hiệu năng** bằng `.\.venv-sam2\Scripts\python.exe scripts/benchmark-enhancement.py` khi GPU CUDA đang rảnh. Kết quả nằm trong `workspace/diagnostics/enhancement-benchmark.json`. Công cụ chạy RealESRGAN x2 trên ba ảnh tổng hợp giảm từ 512 xuống 256 px, khởi động một lần và đo ba lượt mỗi ảnh. Thời gian GPU cộng các lần chạy mạng trên từng ô ảnh. Thời gian toàn lượt gồm kiểm tra và nạp model. VRAM là bộ nhớ đỉnh do PyTorch cấp phát trong tiến trình đo. PSNR cao hơn và MAE thấp hơn cho biết ảnh gần bản gốc hơn theo điểm ảnh.
 
 ## Benchmark các model cục bộ

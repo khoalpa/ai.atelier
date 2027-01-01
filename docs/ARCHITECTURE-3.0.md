@@ -45,6 +45,14 @@ vụ đó. Kết quả mới lưu đường dẫn ảnh thay cho dữ liệu bas
 vẫn đọc được và không bị sửa. `GET /api/work-queue` cũng chỉ trả trạng thái từng mục, link
 tải và thời gian xử lý; `GET /api/work-queue?id=<id>` trả một hàng đợi đầy đủ.
 
+`POST /api/jobs/delete` xóa lịch sử: nhận `{jobIds, batchIds}` cho mục được chọn, hoặc
+`{statuses, olderThanDays}` cho tác vụ đã kết thúc. Không có `confirm: true` thì chỉ trả số
+lượng và dung lượng; gửi lại `asOf` của bản xem trước để không xóa tác vụ vừa xong sau đó.
+Bản ghi, yêu cầu, checkpoint và hàng đợi của một tác vụ được xóa cùng nhau, dưới khóa của
+hàng đợi; tệp ảnh không bị đụng tới. Máy chủ từ chối tác vụ đang chờ hoặc đang chạy, tác vụ
+mà dịch vụ AI chưa xác nhận đã dừng, và tác vụ mà một lô chưa hoàn tất còn cần. Tệp SQLite
+không nhỏ lại sau khi xóa; chỗ trống được dùng cho bản ghi mới.
+
 Mã tác vụ và dấu kiểm nội dung ngăn một yêu cầu bị gửi hai lần. Gửi lại cùng mã với
 nội dung khác bị từ chối. Kết quả được ghi trước khi trả HTTP, vì vậy đóng trang hoặc
 mất kết nối không làm mất kết quả đã hoàn tất. Nếu chưa xác định được AI có nhận

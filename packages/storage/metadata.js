@@ -70,6 +70,17 @@ function entries(directory){
 }
 function exists(file){const c=connection(file);return c?!!c.db.prepare('SELECT 1 FROM documents WHERE key=?').get(c.key):fs.existsSync(file);}
 function remove(file){const c=connection(file);if(c)c.db.prepare('DELETE FROM documents WHERE key=?').run(c.key);else if(fs.existsSync(file))fs.unlinkSync(file);}
+// Bytes a record takes up, or null when there is none. SQLite answers without reading the record.
+function size(file){
+ const c=connection(file);
+ if(c)return c.db.prepare('SELECT octet_length(data) AS bytes FROM documents WHERE key=?').get(c.key)?.bytes??null;
+ return fs.existsSync(file)?fs.statSync(file).size:null;
+}
+// In SQLite all records go together or none does.
+function removeAll(files){
+ const c=files.length?connection(files[0]):null;
+ if(c)removeKeys(c.home,files.map(file=>locate(file).key));else for(const file of files)remove(file);
+}
 function batchWrite(values){
  const first=values.length&&connection(values[0][0]);
  if(!first){for(const [file,value] of values)write(file,value);return;}
@@ -125,5 +136,5 @@ function exportLegacy(home){
  db.prepare("UPDATE metadata SET value='0' WHERE key='active'").run();close(home);
  return {exported:rows.length,active:false};
 }
-module.exports={supported,locate,connection,read,readWithout,index,write,update,batchWrite,entries,exists,remove,removeKeys,migrate,status,snapshot,exportLegacy,close,open};
+module.exports={supported,locate,connection,read,readWithout,index,write,update,batchWrite,entries,exists,size,remove,removeAll,removeKeys,migrate,status,snapshot,exportLegacy,close,open};
 process.once('exit',()=>close());
