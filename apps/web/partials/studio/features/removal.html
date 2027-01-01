@@ -14,6 +14,11 @@
             <button type="button" id="refineSelection">Làm sạch vùng</button>
           </div>
           <button type="button" id="inspectSelection">Kiểm tra vùng giao và ngữ cảnh</button>
+          <div id="objectRegionTools" hidden>
+            <label><input type="checkbox" id="objectAutoRegion" checked>Khi xóa đồ vật, tự nới vùng và lấy cả bóng đổ</label>
+            <button type="button" id="objectRegion">Nới vùng ngay để xem trước</button>
+            <small id="objectRegionHint" role="status" style="display:block">Vùng mới hiện màu đỏ để bạn sửa, Hoàn tác để trả lại vùng cũ. Phần bảo vệ trang phục tắt khi xóa đồ vật. Nếu vùng chọn chạm vào người, Studio giữ cách xóa cũ.</small>
+          </div>
           <div id="removalLayers"></div>
           <small id="layerHint" role="status">Lưu vùng tô để dùng lại trên ảnh này.</small>
           <label>Bảo vệ bằng nhận diện<select id="protectKind">

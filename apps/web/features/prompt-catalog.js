@@ -201,7 +201,8 @@
       removalRetry:['Xóa vật thể · Hướng dẫn khi thử lại',{residual:'Còn sót vật thể',unchanged:'Ảnh chưa thay đổi',preservation:'Giữ chi tiết ngoài vùng chọn',boundary:'Khớp đường biên hoặc chưa xác minh'}],
       assistResponse:['Trợ lý AI',{limits:'Giới hạn độ dài và số lượng đề xuất'}],
       builderVariation:['Tạo ảnh theo chủ đề',{direction:'Hướng dẫn tạo biến thể'}],
-      lowerDetection:['Nhận diện trang phục · CLIP',{trousers:'Quần dài',skirt:'Chân váy'}]
+      lowerDetection:['Nhận diện trang phục · CLIP',{trousers:'Quần dài',skirt:'Chân váy'}],
+      objectRemoval:['Xóa đồ vật',{powerpaint:'PowerPaint · Câu lệnh xóa',person:'Nhận diện · Người',shadow:'Nhận diện · Bóng đổ'}]
     };
     for(const [key,[group,labels]] of Object.entries(managedGroups)){
       for(const [id,value] of Object.entries(global.ATELIER_RUNTIME_PROMPTS?.[key]??{})){
@@ -311,7 +312,7 @@
     save.onclick=async()=>{
       const row=active,shared=row.path[0]==='contentSafety'&&row.path[1]==='exclusions';
       const value=shared?text.value.trim().replace(/\.+$/,'').trim():text.value;
-      if((row.group===safetyGroup||row.path[0]==='lowerDetection')&&!value.trim()){status.textContent='Hãy nhập nội dung trước khi lưu.';return;}
+      if((row.group===safetyGroup||['lowerDetection','objectRemoval'].includes(row.path[0]))&&!value.trim()){status.textContent='Hãy nhập nội dung trước khi lưu.';return;}
       if(tokens(value)!==tokens(row.value)){status.textContent='Hãy giữ nguyên các biến trong dấu ngoặc nhọn.';return;}
       if(value===row.value){status.textContent='Nội dung chưa thay đổi.';return;}
       const url='/api/json-config/prompts';

@@ -61,7 +61,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {
                 "ok": True,
                 "revision": SOURCE_REVISION,
-                "objectRemovalVersion": 36,
+                "objectRemovalVersion": 37,
                 "outpaintVersion": 2,
                 "newImageVersion": 2,
                 "promptPlanVersion": 1,
@@ -100,12 +100,12 @@ class Handler(BaseHTTPRequestHandler):
     @trusted_request(PORT)
     @serialized_inference
     def do_POST(self):
-        if self.path not in ("/prompt-plan", "/catalog-token-preview", "/prepare-restart", "/cancel-restart", "/manual-cutout", "/character-regenerate", "/character-analyze", "/character-preview", "/character-render", "/anatomy-preview", "/anatomy-inpaint", "/makeup-compare", "/makeup-reference", "/makeup", "/makeup-analyze", "/enhance", "/new-image-plan", "/sd35-conditioned-generate", "/outpaint", "/clothing-preview", "/inpaint-prompts", "/segment", "/analyze-people", "/auto-mask", "/preprocess-garment", "/validate-product-reference", "/qualify-product-reference", "/normalize-garment-reference", "/catvton-reference-matrix", "/catvton-dedicated-mask-matrix", "/catvton-retry-matrix", "/catvton-color-audit", "/catvton-geometry-audit", "/chroma-smoke", "/chroma-generate", "/qwen-depth-generate", "/inpaint", "/tryon", "/batch-tryon", "/regression-audit", "/cancel-job", "/job-status", "/resume-job", "/benchmark", "/lora-configure", "/lora-ab-test", "/lora-ab-matrix", "/lora-strength-matrix", "/texture-recovery-matrix", "/structural-refine-matrix", "/effective-step-matrix", "/hybrid-tryon-compare", "/detect-regions", "/adetailer-refine", "/sdxl-conditioned-generate"):
+        if self.path not in ("/prompt-plan", "/catalog-token-preview", "/prepare-restart", "/cancel-restart", "/manual-cutout", "/character-regenerate", "/character-analyze", "/character-preview", "/character-render", "/anatomy-preview", "/anatomy-inpaint", "/makeup-compare", "/makeup-reference", "/makeup", "/makeup-analyze", "/enhance", "/new-image-plan", "/sd35-conditioned-generate", "/outpaint", "/clothing-preview", "/inpaint-prompts", "/object-region", "/segment", "/analyze-people", "/auto-mask", "/preprocess-garment", "/validate-product-reference", "/qualify-product-reference", "/normalize-garment-reference", "/catvton-reference-matrix", "/catvton-dedicated-mask-matrix", "/catvton-retry-matrix", "/catvton-color-audit", "/catvton-geometry-audit", "/chroma-smoke", "/chroma-generate", "/qwen-depth-generate", "/inpaint", "/tryon", "/batch-tryon", "/regression-audit", "/cancel-job", "/job-status", "/resume-job", "/benchmark", "/lora-configure", "/lora-ab-test", "/lora-ab-matrix", "/lora-strength-matrix", "/texture-recovery-matrix", "/structural-refine-matrix", "/effective-step-matrix", "/hybrid-tryon-compare", "/detect-regions", "/adetailer-refine", "/sdxl-conditioned-generate"):
             return self.reply(404, {"ok": False, "error": "Không tìm thấy endpoint"})
         try:
             length = int(self.headers.get("Content-Length", "0"))
             max_payload = 30 * 1024 * 1024 if self.path in ("/inpaint", "/anatomy-preview", "/anatomy-inpaint", "/resume-job", "/tryon", "/batch-tryon", "/preprocess-garment", "/validate-product-reference", "/benchmark", "/lora-ab-test", "/lora-ab-matrix", "/lora-strength-matrix") else 2 * 1024 * 1024
-            if self.path in ("/character-preview", "/character-render", "/makeup-compare", "/makeup", "/enhance", "/segment", "/auto-mask", "/inpaint-prompts", "/prompt-plan"):
+            if self.path in ("/character-preview", "/character-render", "/makeup-compare", "/makeup", "/enhance", "/object-region", "/segment", "/auto-mask", "/inpaint-prompts", "/prompt-plan"):
                 max_payload = 30 * 1024 * 1024
             if length > max_payload:
                 raise ValueError("Payload quá lớn")
@@ -195,6 +195,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, qwen_depth_generate(body))
             if self.path == "/detect-regions":
                 return self.reply(200, detect_regions(body))
+            if self.path == "/object-region":
+                from services.ai.features.object_removal.region import object_region
+                return self.reply(200, object_region(body))
             if self.path == "/adetailer-refine":
                 return self.reply(200, adetailer_refine(body))
             if self.path == "/sd35-conditioned-generate":

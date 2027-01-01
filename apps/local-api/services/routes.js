@@ -231,6 +231,7 @@ async function handleRequest(req, res) {
   if (req.method === 'POST' && pathname === '/api/analyze-people') return deps.proxyToAi(req, res, '/analyze-people');
   if (req.method === 'POST' && pathname === '/api/auto-mask') return deps.proxyToAi(req, res, '/auto-mask',30*1024*1024);
   if (req.method === 'GET' && pathname === '/api/runtime-model-status') return deps.proxyAiGet(res,'/runtime-model-status');
+  if (req.method === 'POST' && pathname === '/api/object-region') return deps.proxyToAi(req,res,'/object-region',30*1024*1024);
   if (req.method === 'POST' && pathname === '/api/detect-regions') return deps.proxyToAi(req,res,'/detect-regions',30*1024*1024);
   if (req.method === 'POST' && pathname === '/api/adetailer-refine') return deps.proxyToAi(req,res,'/adetailer-refine',30*1024*1024);
   if (req.method === 'POST' && pathname === '/api/sd35-conditioned-generate') {

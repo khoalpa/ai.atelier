@@ -52,6 +52,18 @@ Kiểm tra dịch vụ thực ở 1024 px, 40 bước được lưu tại `works
 
 Bản mới đang phục vụ ở `http://127.0.0.1:17860`, dùng dịch vụ AI ở cổng 17861. Việc dừng dịch vụ cũ để khởi động lại đã bị cơ chế phê duyệt tự động chặn (`blocked by policy`), nên phiên 7860/7861 được giữ nguyên. Sau khi người dùng tự khởi động lại phiên gốc, mã mới trên ổ đĩa sẽ được nạp ở cổng gốc.
 
+## Thiết lập riêng cho đồ vật
+
+Khi loại vật thể là đồ vật (dây điện, đồ trên bàn, nội thất, vật ngoài trời, chữ thừa, rác, hoặc Tùy chỉnh có ghi tên vật) và cách lấp là Phục hồi nền, Studio dùng một cách xóa riêng:
+
+- Trước khi xóa, `POST /api/object-region` nới vùng chọn thêm khoảng 3% kích thước vật và lấy cả bóng đổ bắt đầu từ vật đó. Vùng mới hiện màu đỏ, hoàn tác được. Nếu bạn sửa hoặc hoàn tác vùng này, lần chạy sau giữ nguyên vùng của bạn. Bỏ chọn "Khi xóa đồ vật, tự nới vùng và lấy cả bóng đổ" hoặc bật "Chỉ ghép trong vùng tô" để không nới.
+- Phần bảo vệ trang phục tắt trong lượt chạy đó. Nó giữ mọi cạnh sát vùng chọn, nên cũng giữ viền của đồ vật và khiến model vẽ lại vật.
+- PowerPaint chỉ nhận câu `empty scene blur`, phần cần tránh để trống. Hộp xác nhận hiện đúng câu này và vẫn sửa được. Câu mặc định nằm trong nhóm "Xóa đồ vật" ở màn Prompt. Các model khác giữ nguyên prompt.
+
+Người và trang phục không dùng cách này. Loại trang phục, phụ kiện, giày dép, ma-nơ-canh, người thừa và Tùy chỉnh chưa ghi tên đều gửi yêu cầu như trước. Ngoài ra dịch vụ tìm người trong ảnh: nếu vùng chọn chạm vào người hoặc bàn tay, vùng không được nới, phần bảo vệ trang phục vẫn bật và prompt không đổi. Nếu chỉ bóng đổ lan tới một người, bóng đó được để nguyên. Dịch vụ cũng tự kiểm tra lại loại vật thể, không chỉ dựa vào đánh dấu của giao diện.
+
+Giới hạn: bóng đổ do Grounding DINO và SAM ước tính, có thể thiếu bóng mờ hoặc lấy thừa bóng của cửa sổ trên cùng mặt bàn. Nhận diện người thiên về phía an toàn, nên đôi khi một tấm vải hoặc đồ vật bị coi là người và dùng cách cũ. Kiểm tra sau khi xóa chỉ tìm đúng tên vật đã nhập, nên có thể cho qua ảnh mà model vẽ một vật khác vào chỗ trống; hãy xem ảnh trước khi chọn.
+
 ## Bảo toàn cấu trúc trang phục
 
 Giao diện Xóa vật thể gửi `garmentStructure` gồm `enabled`, `level` (light, balanced, high), `seams`, `contours`, `repair` và `preview`. Mặc định giao diện bật mức Cân bằng. Yêu cầu API cũ không gửi tùy chọn này giữ nguyên hành vi. Vùng Giữ nguyên luôn được ưu tiên.

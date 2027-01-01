@@ -114,6 +114,13 @@ def resolve_inpaint_prompts(body: dict, architecture: str = "", profile: dict | 
     mode = str(body.get("fillMode") or ("reconstruct_body" if target in ("outfit", "shirt", "pants") else "background")).lower()
     forbidden = str(body.get("forbiddenReplacement") or "")
     preset = str(body.get("removalPreset") or target).lower()
+    from services.ai.features.object_removal.region import is_object_removal
+    if architecture == "powerpaint" and is_object_removal(body):
+        # PowerPaint was trained to clear an area with this phrase. A sentence that describes
+        # the object, or a list of things to avoid, makes it draw an object again.
+        from services.ai.prompting.catalog import runtime_group
+        prompt, negative = confirmed_main(body, define("main", "Prompt tạo ảnh", runtime_group("objectRemoval")["powerpaint"]))
+        return {"prompt": prompt, "negativePrompt": negative, "generatedNegativePrompt": ""}
     if "previewPrompt" in body:
         prompt = body["previewPrompt"]
         if not isinstance(prompt, str) or not prompt.strip():
