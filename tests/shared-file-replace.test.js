@@ -8,6 +8,7 @@ const { test } = require('node:test'),
   { spawn } = require('node:child_process');
 const { createStore } = require('../apps/local-api/repositories/json-config-store');
 const { createBackupStore } = require('../apps/local-api/infrastructure/backup-store');
+const { createQueueStore } = require('../apps/local-api/repositories/work-queue-store');
 const prompts = require('../apps/local-api/domain/catalog/prompt-store');
 const catalogs = require('../apps/local-api/domain/catalog/catalog-transfer-store');
 const makeRoot = require('./helpers/config-root');
@@ -97,6 +98,35 @@ test(
     fs.writeFileSync(job, '{"status":"changed"}');
     await whileOpen(job, 300, () => store.restore(saved.name));
     assert.equal(fs.readFileSync(job, 'utf8'), '{"status":"saved"}');
+  }),
+);
+
+test(
+  'the queue keeps saving while a backup copies it',
+  windows,
+  fixture(async (root) => {
+    const queue = createQueueStore(root),
+      // Reading a record this large takes many turns of the event loop.
+      items = [{ name: 'photo', payload: { image: 'A'.repeat(16 * 1024 * 1024) } }],
+      { id } = await queue.action({ action: 'create', kind: 'export', items });
+    let copying = true;
+    const saving = (async () => {
+      let saves = 0;
+      for (; copying; saves++) await queue.action({ action: 'stop', id });
+      return saves;
+    })();
+    saving.catch(() => {});
+    const store = createBackupStore(root);
+    let saved;
+    try {
+      for (let count = 0; count < 3; count++) saved = await store.create('working');
+    } finally {
+      copying = false;
+    }
+    assert((await saving) > 0);
+    const copy = path.join(root, saved.backup, 'workspace/work-queue', id + '.json');
+    assert.equal(JSON.parse(fs.readFileSync(copy, 'utf8')).id, id);
+    assert.equal((await store.verify(saved.name)).verified, true);
   }),
 );
 

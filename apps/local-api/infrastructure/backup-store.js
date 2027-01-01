@@ -1,5 +1,5 @@
 'use strict';
-const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
+const fs=require('node:fs/promises'),{readFileSync}=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {atomic,read}=require('../repositories/asset-catalog');
 const metadata=require('../../../packages/storage/metadata');
 const {replaceFile}=require('../../../packages/storage/replace-file');
@@ -12,7 +12,9 @@ function createBackupStore(root,options={}){
   const python=options.python||require('../../../packages/runtime/paths').python(root),sqliteScript=path.join(__dirname,'../../../scripts/backup-sqlite.py');
   const isSqlite=bytes=>bytes.subarray(0,16).toString()==='SQLite format 3\0';
   async function sqliteCopy(source,target){await execute(python,[sqliteScript,source,target],{windowsHide:true,timeout:120000,maxBuffer:1024*1024});}
-  async function consistentBytes(file){const bytes=await fs.readFile(file);if(!isSqlite(bytes))return bytes;await fs.mkdir(home,{recursive:true});const snapshot=path.join(home,'.snapshot-'+crypto.randomUUID()+'.sqlite');try{await sqliteCopy(file,snapshot);return await fs.readFile(snapshot);}finally{await fs.unlink(snapshot).catch(()=>{});}}
+  // The app replaces its JSON records at any time, and Windows refuses that while one is open.
+  // Read each in one step, so that no save in this process can run in between.
+  async function consistentBytes(file){if(/\.json$/i.test(file))return readFileSync(file);const bytes=await fs.readFile(file);if(!isSqlite(bytes))return bytes;await fs.mkdir(home,{recursive:true});const snapshot=path.join(home,'.snapshot-'+crypto.randomUUID()+'.sqlite');try{await sqliteCopy(file,snapshot);return await fs.readFile(snapshot);}finally{await fs.unlink(snapshot).catch(()=>{});}}
   function safe(base,relative){if(typeof relative!=='string'||relative.includes('\\')||relative.split('/').some(x=>!x||x==='.'||x==='..')||path.isAbsolute(relative))throw Error('Đường dẫn trong bản sao lưu không hợp lệ.');const target=path.resolve(base,relative);if(!target.startsWith(path.resolve(base)+path.sep))throw Error('Đường dẫn vượt thư mục sao lưu.');return target;}
   async function walk(base,prefix=''){
     let entries;try{entries=await fs.readdir(base,{withFileTypes:true});}catch(e){if(e.code==='ENOENT')return [];throw e;}
