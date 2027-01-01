@@ -1,5 +1,6 @@
 'use strict';
 const {clean,fold,find,has,strip}=require('./language');
+const {kinds}=require('../../../../packages/prompting/assistant.json');
 const MAX_STEPS=3;
 const GARMENT='áo|quần|váy|chân váy|đầm|đồ|trang phục|bộ|giày|dép|túi|mũ|nón|kính|khăn|vest';
 const BODY_PART='bàn tay|ngón tay|cánh tay|tay|bàn chân|ngón chân|chân|ngón';
@@ -94,10 +95,20 @@ function removalTarget(text){
   target=target.replace(new RegExp(`^(?:${FILLER} )+`,'u'),'').replace(/(?: (?:đi|nhé|nha|với|nào|ạ|luôn|giúp|hộ|dùm|mình|tôi|em|cho))+$/u,'').replace(/[.!?,]+$/,'').trim();
   return /^(?:nốt|nó|đi|luôn|với)(?: |$)/u.test(target)?'':target.slice(0,120);
 }
+// What Studio looks for after a removal. The image model often paints a similar
+// object in the gap (a motorboat for a sailboat), so the general name goes along.
+function leftovers(search){
+  const names=search.toLowerCase().split(/\s*(?:,|\band\b)\s*/).filter(Boolean),found=new Set(names);
+  for(const name of names){
+    const noun=name.split(' ').at(-1),singular=noun.replace(/(?<=[^s])s$/,'');
+    for(const [kind,members] of Object.entries(kinds))if([noun,singular].some(word=>word===kind||members.split(' ').includes(word)))found.add(kind);
+  }
+  return [...found].join(', ').slice(0,160);
+}
 const BUILD={
   inpaint(text,english){
     const search=english.replace(/^(?:please )?(?:remove|erase|delete)\s+/i,'').replace(/\s+(?:on|at|to) the (?:left|right)(?: side)?$/i,'').replace(/^(?:the|a|an|some)\s+/i,'').slice(0,60).trim();
-    return {target:removalTarget(text),search,side:side(text)};
+    return {target:removalTarget(text),search,check:leftovers(search),side:side(text)};
   },
   outpaint(text,english){
     const shape=ratio(text);

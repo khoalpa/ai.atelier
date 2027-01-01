@@ -6,7 +6,7 @@
   const $=id=>document.getElementById(id),app=()=>global.AtelierApp;
   const NAMES={inpaint:'Xóa vật thể',outpaint:'Mở rộng ảnh',enhance:'Cải thiện ảnh',makeup:'Trang điểm',character:'Khuôn mặt & hướng nhìn',body:'Tư thế & cơ thể',tryon:'Thay trang phục',chroma:'Tạo ảnh mới'};
   const NEXT={
-    inpaint:'Bấm “Tìm đối tượng”, chọn đúng vật thể và kiểm tra vùng đỏ trước khi tạo ảnh.',
+    inpaint:'Bấm “Tìm đối tượng”, chọn đúng vật thể rồi bấm “Áp dụng vùng đã chọn”. Kiểm tra vùng đỏ trước khi tạo ảnh.',
     outpaint:'Kiểm tra khung mới rồi bấm tạo ảnh.',
     enhance:'Xem thử một vùng rồi áp dụng.',
     makeup:'Nhận diện khuôn mặt, kiểm tra màu và độ đậm rồi xem thử.',
@@ -30,7 +30,7 @@
     unclear:['Xóa cái ghế bên trái','Mở rộng ảnh sang 16:9','Cho cô ấy mỉm cười','Tìm ảnh yêu thích'],
   };
   const FILTERS={all:'Tất cả',recent:'Gần đây',favorite:'Yêu thích',approved:'Đã duyệt','needs-work':'Cần sửa',rejected:'Bị loại','pending-review':'Chờ duyệt',reference:'Tham chiếu',result:'Kết quả'};
-  let controller=null,watcher=null,log,cards=[];
+  let checkName='',controller=null,watcher=null,log,cards=[];
 
   function node(tag,props={},...children){
     const {dataset,...rest}=props,element=Object.assign(document.createElement(tag),rest);
@@ -70,7 +70,9 @@
       // Choosing a kind also replaces the removal text and the search words, so
       // it goes first, is skipped when nothing changes, and is shown otherwise.
       if(same)kind.set=()=>{};
-      return [kind,same?null:{label:'Mô tả yêu cầu xóa',current:()=>$('inpaintPrompt').value,proposed:'Theo loại vật thể mới',set(){}},field('Cần tìm để xóa','yoloClasses',word+SIDE[args.side])];
+      return [kind,same?null:{label:'Mô tả yêu cầu xóa',current:()=>$('inpaintPrompt').value,proposed:'Theo loại vật thể mới',set(){}},field('Cần tìm để xóa','yoloClasses',word+SIDE[args.side]),
+        // Studio checks the result for these names and tries again when one is left.
+        args.check||$('inpaintObjectLabel').value?{...field('Kiểm tra còn sót sau khi xóa','inpaintObjectLabel',args.check||''),proposed:args.check||'Để trống'}:null];
     },
     outpaint({args}){
       const shape=args.ratio?field('Khung mới','outpaintRatio',args.ratio)||customRatio(args.ratio):press('Hướng mở rộng',`[data-outpaint-direction="${args.direction}"]`,document.querySelector(`[data-outpaint-direction="${args.direction}"]`)?.textContent);
@@ -118,11 +120,14 @@
     if(!before.applied)return false;
     return currentImage()!==before.applied.image||Boolean(chosenResult()&&chosenResult()!==before.applied.result);
   }
+  // A filled step is finished once a result made from its picture is chosen.
+  const finished=card=>Boolean(card.applied&&currentImage()===card.applied.image&&chosenResult()&&chosenResult()!==card.applied.result);
   function watch(){
     clearInterval(watcher);watcher=null;
-    const held=()=>cards.some(card=>card.waiting||card.missing);
+    const held=()=>cards.some(card=>card.waiting||card.missing||(card.applied&&!card.done));
     if(!held())return;
     watcher=setInterval(()=>{
+      for(const card of cards)if(!card.done&&finished(card)){card.done=true;draw(card);}
       for(const card of cards)if((card.waiting&&unlocked(card))||(card.missing&&app().sourceImage)){card.image=currentImage();draw(card);}
       if(!held()){clearInterval(watcher);watcher=null;}
     },1000);
@@ -134,7 +139,8 @@
     element.className='assistant-card'+(card.waiting?' is-waiting':card.applied?' is-applied':card.skipped?' is-skipped':'');
     const quote=node('p',{className:'assistant-quote',textContent:`“${step.text}”`});
     if(card.skipped)return element.replaceChildren(title,quote,node('small',{textContent:'Đã bỏ qua bước này.'}));
-    if(card.waiting)return element.replaceChildren(title,quote,node('small',{textContent:'Chờ bạn chọn kết quả của bước trước.'}),node('div',{className:'button-row'},button('Bỏ qua bước trước',()=>{card.previous.skipped=true;card.image=currentImage();draw(card.previous);draw(card);watch();})));
+    if(card.waiting)return element.replaceChildren(title,quote,node('small',{textContent:'Chờ kết quả của bước trước: chọn một phương án rồi bấm “Xác nhận kết quả cuối”.'}),node('div',{className:'button-row'},button('Bỏ qua bước trước',()=>{card.previous.skipped=true;card.image=currentImage();draw(card.previous);draw(card);watch();})));
+    if(card.done)return element.replaceChildren(title,quote,node('small',{className:'is-success',textContent:'Đã chọn kết quả.'}));
     if(card.applied)return element.replaceChildren(title,quote,node('small',{className:'is-success',textContent:'Đã điền thiết lập. Chưa tạo ảnh.'}),node('p',{textContent:nextStep(step)}),...(note?[node('small',{className:kind,textContent:note,role:'status'})]:[]),node('div',{className:'button-row'},button('Mở thiết lập',()=>{show(step.tool);})));
     const missing=card.missing=step.tool!=='chroma'&&!app().sourceImage;
     let table='';
@@ -173,7 +179,7 @@
       show(step.tool);
       if(step.tool==='body'&&step.args.change!=='anatomy'&&document.querySelector(`[data-body-change="${step.args.change}"]`)?.disabled)throw Error('Đổi tư thế toàn thân đang tắt trên máy này. Studio hiện chỉ sửa được từng bộ phận.');
       for(const row of rowsFor(step))row.set();
-      if(step.tool==='inpaint')$('searchPick').click();
+      if(step.tool==='inpaint'){checkName=step.args.check||'';$('searchPick').click();}
       app().refreshStudioReadiness();
       card.applied={image:currentImage(),result:chosenResult()};
       show(step.tool);
@@ -269,6 +275,8 @@
   global.addEventListener('atelier:ready',()=>{
     log=$('assistantLog');if(!log)return;
     welcome();
+    // That name belongs to one removal; choosing another kind by hand drops it.
+    $('accessoryPreset').addEventListener('change',()=>{if(checkName&&$('inpaintObjectLabel').value===checkName)$('inpaintObjectLabel').value='';checkName='';});
     $('assistantToggle').onclick=()=>toggle($('assistantPanel').hidden);$('assistantClose').onclick=()=>{toggle(false);$('assistantToggle').focus();};
     $('assistantClear').onclick=()=>{controller?.abort();cards=[];watch();welcome();};
     $('assistantStop').onclick=()=>controller?.abort();

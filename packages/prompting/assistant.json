@@ -81,6 +81,23 @@
     "khăn quàng": "scarf",
     "yếm": "Vietnamese halter top"
   },
+  "kinds": {
+    "boat": "sailboat yacht speedboat motorboat rowboat ship ferry canoe kayak",
+    "car": "sedan taxi van truck suv bus vehicle",
+    "motorcycle": "motorbike scooter moped",
+    "person": "man woman boy girl child kid baby people tourist pedestrian passerby",
+    "chair": "armchair stool bench",
+    "sofa": "couch",
+    "bag": "handbag backpack purse suitcase",
+    "cup": "mug teacup glass",
+    "bottle": "flask",
+    "dog": "puppy",
+    "cat": "kitten",
+    "bird": "seagull pigeon sparrow duck",
+    "sign": "billboard signboard signpost banner",
+    "lamp": "streetlight lantern",
+    "tree": "palm bush"
+  },
   "colours": {
     "black": "đen|mun",
     "white": "trắng|bạch",

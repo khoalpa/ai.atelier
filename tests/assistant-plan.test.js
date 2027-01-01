@@ -52,6 +52,17 @@ test('a common object needs no language model', async () => {
   assert.deepEqual(result.steps.map(({ tool, args }) => [tool, args.search, args.side]), [['inpaint', 'chair', 'left']]);
 });
 
+test('the check after a removal also covers the general kind of object', async () => {
+  const check = async (text, english) => (await plan({ text }, translator(english).request, 'local')).steps[0].args.check;
+  // A real run painted a motorboat where the sailboat was; "sailboat" alone missed it.
+  assert.equal(await check('Xóa chiếc thuyền buồm', 'sailboat'), 'sailboat, boat');
+  assert.equal(await check('Xóa mấy chiếc thuyền buồm', 'white sailboats'), 'white sailboats, boat');
+  assert.equal(await check('Xóa dây điện', 'power line'), 'power line');
+  assert.equal(await check('Xóa cái ghế bên trái'), 'chair');
+  const offlineStep = (await plan({ text: 'Xóa chiếc thuyền buồm' }, offline, 'local')).steps[0];
+  assert.equal(offlineStep.args.check, '', 'the check needs an English name');
+});
+
 test('the language model is asked once, for fixed fields, and unloaded at once', async () => {
   const model = translator('white ao dai');
   const result = await plan({ text: 'Cho cô ấy mặc áo dài trắng' }, model.request, 'local');

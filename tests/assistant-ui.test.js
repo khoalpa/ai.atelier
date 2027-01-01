@@ -50,9 +50,29 @@ test('a changed picture or setting needs a second look before filling', () => {
   assert.match(source, /if\(jobRunning\(\)\)return draw/);
 });
 
+test('a step says when its result is chosen, and a waiting step names the button to press', () => {
+  const results = fs.readFileSync('apps/web/core/results.js', 'utf8');
+  const waiting = /Chờ kết quả của bước trước[^']*“([^”]+)”/.exec(source);
+  assert(waiting && results.includes(waiting[1]), 'the button must exist in the results screen');
+  // The finished text has to come before the "not made yet" text is considered.
+  assert(source.indexOf("'Đã chọn kết quả.'") > 0 && source.indexOf("'Đã chọn kết quả.'") < source.indexOf('Chưa tạo ảnh.'));
+});
+
+test('a removal tells Studio what must not be left, for that removal only', () => {
+  assert.match(source, /'inpaintObjectLabel',args\.check/);
+  assert.match(source, /\$\('accessoryPreset'\)\.addEventListener\('change'/);
+});
+
 test('a failed reading is never reported with the previous result', () => {
   assert.match(source, /summary\.textContent='';reader\.click\(\)/);
   assert.match(source, /const ok=summary\.textContent;/);
+});
+
+test('every button named in the next-step hints is a real Studio button', () => {
+  const hints = source.slice(source.indexOf('const NEXT={'), source.indexOf('const SKIPPED={'));
+  const named = [...hints.matchAll(/“([^”]+)”/g)].map((match) => match[1]);
+  assert.deepEqual(named, ['Tìm đối tượng', 'Áp dụng vùng đã chọn'], 'removal needs both presses, in this order');
+  for (const name of named) assert(html.includes(`>${name}</button>`), name);
 });
 
 test('searching by name is reachable in Basic mode', () => {
