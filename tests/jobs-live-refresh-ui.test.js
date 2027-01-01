@@ -71,6 +71,16 @@ test('queue ignores late responses and preserves unchanged HTML after browser no
   assert.doesNotMatch(target.html, /data-queue-stop/);
 });
 
+test('batch actions share the row with the progress bar',async()=>{
+  const q={id:'a',name:'Xóa vật thể',status:'paused',items:[{name:'a.png',status:'failed'}]};
+  const context={window:{},fetch:async()=>({ok:true,json:async()=>({items:[q]})})};
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname,'../apps/web/features/work-queue.js'),'utf8'),context);
+  const target={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>null};
+  await context.window.WorkQueue.render({isConnected:true,querySelector:()=>target});
+  const row=target.innerHTML.match(/<div class="queue-progress-row">(.*?)<div class="queue-items"/)[1];
+  assert.match(row,/<progress .*<div class="queue-actions">.*data-queue-run.*data-queue-detail.*data-queue-delete/);
+});
+
 test('stop waits for the server to finish the current image',async()=>{
   const states=[{status:'running'},{status:'running',stopRequested:true},{status:'paused'}];
   const context={window:{},setTimeout:fn=>fn(),fetch:async()=>({ok:true,json:async()=>({ok:true,queue:states.shift()})})};
@@ -98,6 +108,7 @@ test('history supports Vietnamese search, errors, refresh and reset',async()=>{
   jobs.STAGE_LABELS={};
   await jobs.loadJobsOverview();
   assert.match(root.innerHTML,/&lt;ảnh/);
+  assert.match(root.innerHTML,/<div class="job-progress-row"><div class="job-progress"[^>]*><i [^>]*><\/i><\/div><strong>\d+%<\/strong><div class="job-actions"><\/div><\/div><p class="history-error">/);
   search.value='duong';search.input();
   assert.deepEqual(cards.map(c=>c.hidden),[false,true]);
   failed.click();await jobs.loadJobsOverview(true);

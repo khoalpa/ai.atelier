@@ -107,7 +107,7 @@
         button.disabled=false;
         if(removed){const rest=visible();(rest[position]||rest.at(-1)||root.querySelector('[data-history-search]'))?.focus({preventScroll:true});}
       });
-      card.querySelector('.job-foot>div').append(button);
+      card.querySelector('.job-actions').append(button);
     });
   }
   global.JobHistory={mount,open,removeOne};
