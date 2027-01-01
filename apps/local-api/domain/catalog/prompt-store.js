@@ -1,4 +1,5 @@
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
+const {replaceFileSync}=require('../../../../packages/storage/replace-file');
 const FILE=process.env.ATELIER_PROMPTS_FILE||path.resolve(__dirname,'../../../../workspace/prompts.json');
 const object=v=>v&&typeof v==='object'&&!Array.isArray(v);
 function text(v,empty=false){if(typeof v!=='string'||v.length>16000||(!empty&&!v.trim()))throw new Error('Nội dung prompt không hợp lệ (tối đa 16000 ký tự).');}
@@ -201,7 +202,7 @@ function updateCatalog(change,file=FILE){
   const v=readCatalog(file);change(v);validate(v);
   const tmp=`${file}.${process.pid}.${crypto.randomUUID()}.tmp`,backup=path.join(path.dirname(file),'backups','prompts');
   fs.mkdirSync(backup,{recursive:true});fs.copyFileSync(file,path.join(backup,`${Date.now()}-${crypto.randomUUID()}.json`));
-  try{fs.writeFileSync(tmp,JSON.stringify(v,null,2)+'\n',{encoding:'utf8',flag:'wx'});fs.renameSync(tmp,file);}
+  try{fs.writeFileSync(tmp,JSON.stringify(v,null,2)+'\n',{encoding:'utf8',flag:'wx'});replaceFileSync(tmp,file);}
   finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp);}
   return v;
 }

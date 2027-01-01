@@ -2,6 +2,7 @@
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const {atomic,read}=require('../repositories/asset-catalog');
 const metadata=require('../../../packages/storage/metadata');
+const {replaceFile}=require('../../../packages/storage/replace-file');
 const execute=require('node:util').promisify(require('node:child_process').execFile);
 const digest=buffer=>crypto.createHash('sha256').update(buffer).digest('hex');
 function createBackupStore(root,options={}){
@@ -64,7 +65,7 @@ function createBackupStore(root,options={}){
       }
       await atomic(path.join(safety,'backup-manifest.json'),{schemaVersion:3,mode:'safety',createdAt:new Date().toISOString(),from:name,entries:savedEntries,bytes:savedEntries.reduce((n,e)=>n+e.size,0),restoreMode:'merge'});
       const written=[];
-      async function replace(target,bytes){if(metadata.connection(target)){metadata.write(target,JSON.parse(bytes.toString('utf8')));return;}await fs.mkdir(path.dirname(target),{recursive:true});const temp=target+'.restore-'+crypto.randomUUID()+'.tmp';try{await fs.writeFile(temp,bytes);if(isSqlite(bytes))await sqliteCopy(temp,target);else await fs.rename(temp,target);}finally{await fs.unlink(temp).catch(()=>{});}}
+      async function replace(target,bytes){if(metadata.connection(target)){metadata.write(target,JSON.parse(bytes.toString('utf8')));return;}await fs.mkdir(path.dirname(target),{recursive:true});const temp=target+'.restore-'+crypto.randomUUID()+'.tmp';try{await fs.writeFile(temp,bytes);if(isSqlite(bytes))await sqliteCopy(temp,target);else await replaceFile(temp,target);}finally{await fs.unlink(temp).catch(()=>{});}}
       try{for(const p of plan){const bytes=await fs.readFile(safe(dir,p.e.path));if(manifest.schemaVersion===3&&(bytes.length!==p.e.size||digest(bytes)!==p.e.sha256))throw Error('Tệp sao lưu thay đổi trong khi khôi phục.');await replace(p.target,bytes);written.push(p);}}
       catch(error){const failures=[];for(const p of written.reverse())try{if(p.existed)await replace(p.target,await fs.readFile(safe(safety,p.relative)));else metadata.remove(p.target);}catch(rollbackError){failures.push(p.relative);}throw Error(error.message+(failures.length?' Không thể tự hoàn nguyên '+failures.length+' tệp. Khôi phục bản '+safetyName+'.':' Đã hoàn nguyên các tệp vừa thay đổi.'));}
       return {restored:name,files:plan.length,safetyBackup:path.relative(root,safety),message:'Đã khôi phục và giữ các mục mới chưa có trong bản sao lưu.'};
