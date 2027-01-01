@@ -3,10 +3,11 @@ import json
 from pathlib import Path
 from services.ai.prompting.limits import preview_encoder_prompts
 from services.ai.prompting.encoder_policy import model_policy, preview_policy
+from services.ai.runtime.shared_files import read_text
 
 def token_preview(root, body):
     model_id=body.get('modelId')
-    registry=json.loads((Path(root)/'models/registry.json').read_text(encoding='utf-8'))
+    registry=json.loads(read_text(Path(root)/'models/registry.json'))
     entry=next((item for item in registry['models'] if item['id']==model_id),None)
     if model_id in ('realvisxl-v3-inpaint','sd35-medium'):
         architecture, folder = ('sdxl','stable-diffusion-xl-base-1.0') if model_id == 'realvisxl-v3-inpaint' else ('sd35','stable-diffusion-3.5-medium')

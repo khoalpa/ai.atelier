@@ -5,6 +5,7 @@ a job has to outlast such a reader.
 """
 import contextlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -15,7 +16,7 @@ from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from services.ai.runtime import jobs, metadata
+from services.ai.runtime import configuration, jobs, metadata
 
 READER='''import sys,time
 with open(sys.argv[1],'rb'):
@@ -23,10 +24,21 @@ with open(sys.argv[1],'rb'):
     time.sleep(float(sys.argv[2]))
 '''
 
+# The file cannot be opened at all, as in the moment it is being replaced.
+LOCKED='''import ctypes,sys,time
+from ctypes import wintypes
+create=ctypes.WinDLL('kernel32').CreateFileW
+create.restype=wintypes.HANDLE
+create.argtypes=[wintypes.LPCWSTR,wintypes.DWORD,wintypes.DWORD,ctypes.c_void_p,wintypes.DWORD,wintypes.DWORD,wintypes.HANDLE]
+if create(sys.argv[1],0x80000000,0,None,3,0,None)!=ctypes.c_void_p(-1).value:
+    print('open',flush=True)
+    time.sleep(float(sys.argv[2]))
+'''
+
 @contextlib.contextmanager
-def reader(file,seconds):
+def reader(file,seconds,script=READER):
     """Keep the file open in another process, starting before the body runs."""
-    process=subprocess.Popen([sys.executable,'-c',READER,str(file),str(seconds)],stdout=subprocess.PIPE,text=True)
+    process=subprocess.Popen([sys.executable,'-c',script,str(file),str(seconds)],stdout=subprocess.PIPE,text=True)
     try:
         if process.stdout.readline().strip()!='open':raise AssertionError('the reader did not start')
         yield
@@ -66,5 +78,21 @@ class ReplaceTests(unittest.TestCase):
         self.assertLess(elapsed,5)
         self.assertEqual(metadata.read(self.file)['status'],'running')
         self.assertEqual(self.leftovers(),[])
+
+    def test_configuration_is_read_after_a_short_lock(self):
+        config=self.directory/'config.json';config.write_text('{"featureModels":{"inpainting":"saved"}}',encoding='utf-8')
+        with patch.object(configuration,'CONFIG_FILE',config),reader(config,.3,LOCKED):
+            # An empty answer here would be written back over the saved settings at start-up.
+            self.assertEqual(configuration.load_local_config(),{'featureModels':{'inpainting':'saved'}})
+
+    def test_configuration_is_replaced_as_a_whole(self):
+        # Writing into the file would change its second name too, and a reader could see half of it.
+        config,before=self.directory/'config.json',self.directory/'before.json'
+        config.write_text('{"notes":"old"}',encoding='utf-8');os.link(config,before)
+        with patch.object(configuration,'CONFIG_FILE',config),patch.object(configuration,'LOCAL_CONFIG',{'notes':'kept'}):
+            configuration.mark_model_config_applied()
+        self.assertEqual(before.read_text(encoding='utf-8'),'{"notes":"old"}')
+        self.assertEqual(json.loads(config.read_text(encoding='utf-8'))['notes'],'kept')
+        self.assertEqual(list(self.directory.glob('*.tmp')),[])
 
 if __name__=='__main__':unittest.main()

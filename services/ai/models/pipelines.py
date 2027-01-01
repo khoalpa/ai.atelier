@@ -12,6 +12,7 @@ import torch
 from services.ai.models import state as model_state
 from services.ai.models.florence_worker import available as florence_available
 from services.ai.runtime.configuration import ADETAILER_ROOT, BIREFNET_ROOT, CATVTON_BASE, CATVTON_MODEL, CATVTON_ROOT, CATVTON_VAE, CHROMA_ROOT, CONTROLNET_DEPTH_SDXL_ROOT, CONTROLNET_UNION_SDXL_ROOT, DENSEPOSE_SCRIPT, FLORENCE_ROOT, GROUNDING_DINO_ROOT, IDMVTON_MODEL, IDMVTON_ROOT, INPAINT_ARCHITECTURE, INPAINT_MODEL, IP_ADAPTER_SDXL_ROOT, LOCAL_CONFIG, LORA_REGISTRY, LORA_ROOT, MODELS, MODEL_TABLE, MODEL_VARIANT, POSE_MODEL, ROOT, SDXL_BASE, YOLO_WORLD_ROOT, device
+from services.ai.runtime.shared_files import read_text
 
 
 def chroma_required_files() -> list[Path]:
@@ -101,7 +102,7 @@ def text_to_image_model_path(model_id: str) -> Path:
         return configured if configured.exists() or not manually_copied.exists() else manually_copied
     registry_path = ROOT / "models" / "registry.json"
     try:
-        registry = json.loads(registry_path.read_text(encoding="utf-8"))
+        registry = json.loads(read_text(registry_path))
         entry = next((item for item in registry.get("models", []) if item.get("id") == model_id and item.get("kind") == "text-to-image"), None)
     except Exception:
         entry = None
@@ -249,7 +250,7 @@ def reference_similarity(garment: Image.Image, result: Image.Image, mask: Image.
 def inpaint_model_entry(model_id: str | None = None, model_path: Path | None = None):
     registry_path = ROOT / "models" / "registry.json"
     try:
-        registry = json.loads(registry_path.read_text(encoding="utf-8"))
+        registry = json.loads(read_text(registry_path))
     except Exception:
         registry = {"models": []}
     entries = [item for item in registry.get("models", []) if item.get("kind") == "inpaint"]
@@ -312,7 +313,7 @@ def detect_inpaint_architecture(model_path: Path, architecture: str | None = Non
 
 
 def _registry_model(model_id: str) -> dict:
-    registry = json.loads((ROOT / "models" / "registry.json").read_text(encoding="utf-8"))
+    registry = json.loads(read_text(ROOT / "models" / "registry.json"))
     entry = next((item for item in registry.get("models", []) if item.get("id") == model_id), None)
     if not entry:
         raise RuntimeError(f"Model chưa đăng ký: {model_id}")
@@ -482,7 +483,7 @@ def load_inpaint_pipe(progress=None, model_path: Path | None = None, architectur
 
     if architecture == "qwen-image-controlnet-inpaint":
         from diffusers import QwenImageControlNetInpaintPipeline, QwenImageControlNetModel
-        entry = next((item for item in json.loads((ROOT / "models" / "registry.json").read_text(encoding="utf-8")).get("models", []) if _model_path(item) == model_path.resolve()), None)
+        entry = next((item for item in json.loads(read_text(ROOT / "models" / "registry.json")).get("models", []) if _model_path(item) == model_path.resolve()), None)
         if not entry:
             raise RuntimeError("Không tìm thấy cấu hình Qwen Inpainting trong registry")
         base_path = _model_path(entry, "baseModelPath")

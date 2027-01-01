@@ -74,6 +74,7 @@
     "services/ai/runtime/jobs.py",
     "services/ai/runtime/metadata.py",
     "services/ai/runtime/service_lifecycle.py",
+    "services/ai/runtime/shared_files.py",
     "services/ai/runtime/tracing.py",
     "services/ai/security/__init__.py",
     "services/ai/security/local_request.py",

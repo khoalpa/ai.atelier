@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 from services.ai.runtime.service_lifecycle import ServiceLifecycle
+from services.ai.runtime.shared_files import read_text, write_text
 import hashlib
 import json
 import os
@@ -29,7 +30,7 @@ CONFIG_FILE = ROOT / "workspace" / "config.json"
 
 def load_local_config():
     try:
-        return json.loads(CONFIG_FILE.read_text(encoding="utf-8")) if CONFIG_FILE.exists() else {}
+        return json.loads(read_text(CONFIG_FILE)) if CONFIG_FILE.exists() else {}
     except Exception:
         return {}
 
@@ -68,7 +69,7 @@ def mark_model_config_applied():
     }
     updated = {**LOCAL_CONFIG, "modelRestartRequired": False, "modelAppliedAt": datetime.now(timezone.utc).isoformat(), "modelAppliedPaths": applied_paths}
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    CONFIG_FILE.write_text(json.dumps(updated, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_text(CONFIG_FILE, json.dumps(updated, ensure_ascii=False, indent=2))
 
 
 SAMPLES = ROOT / "samples"
