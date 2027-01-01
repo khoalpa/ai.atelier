@@ -54,12 +54,16 @@ window.PromptBuilder=(()=>{
     }catch(error){$('promptBuilderStatus').textContent=error.message;globalThis.AtelierApp.setMessage(error.message,'error');}
     finally{busy=false;syncPreview();}
   }
+  function variationDirection(angle){
+    const template=window.ATELIER_PROMPTS.builderVariation?.direction??window.ATELIER_RUNTIME_PROMPTS.builderVariation.direction;
+    return template.replace('{angle}',()=>angle);
+  }
   async function variants(){
     if(busy)return;busy=true;syncPreview();$('promptBuilderStatus').textContent='Đang tạo 3 hướng diễn đạt…';$('promptBuilderVariantList').replaceChildren();
     try{
       const base=compose();
       const results=[];for(const angle of window.ATELIER_PROMPTS.featurePresets['promptBuilder.variants']){
-        const response=await fetch('/api/prompt-assist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task:'imagePrompt',currentText:base,context:context('variant')+' Variation direction: '+angle,imageModelId:$('textToImageModel').value})});
+        const response=await fetch('/api/prompt-assist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task:'imagePrompt',currentText:base,context:context('variant')+' '+variationDirection(angle),imageModelId:$('textToImageModel').value})});
         const result=await response.json();if(!response.ok||!result.ok)throw Error(result.error||'Không thể tạo biến thể.');results.push(result.suggestion);
       }
       $('promptBuilderVariantList').innerHTML=results.map((text,index)=>`<button type="button" data-prompt-variant="${index}"><strong>Phương án ${index+1}</strong><span>${esc(text)}</span></button>`).join('');

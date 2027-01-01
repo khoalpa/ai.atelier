@@ -28,6 +28,10 @@ def read_catalog(file=None):
             _catalog, _stamp = value, stamp
         return _catalog
 
+def runtime_group(group):
+    return {**RUNTIME_DEFAULTS[group], **read_catalog().get(group, {})}
+
+
 def content_safety():
     defaults = RUNTIME_DEFAULTS['contentSafety']
     overrides = read_catalog().get('contentSafety', {})
