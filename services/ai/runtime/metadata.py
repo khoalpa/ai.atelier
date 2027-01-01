@@ -6,6 +6,7 @@ used only before migration or after an explicit export back to legacy storage.
 import json
 import os
 import sqlite3
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -47,6 +48,20 @@ def read(file, fallback=None):
     return json.loads(file.read_text(encoding='utf-8')) if file.exists() else fallback
 
 
+# Windows refuses to replace a file while any process has it open, even for reading.
+# The local API reads these files on every job list, so wait for it, about a second in all.
+REPLACE_WAITS = (.01, .02, .05, .1, .2, .3, .3)
+
+
+def _replace(temp, file):
+    for wait in REPLACE_WAITS:
+        try:
+            return os.replace(temp, file)
+        except PermissionError:
+            time.sleep(wait)
+    os.replace(temp, file)
+
+
 def write(file, value):
     data = json.dumps(value, ensure_ascii=False)
     db, key = _connection(file)
@@ -65,7 +80,7 @@ def write(file, value):
     temp = file.with_name(file.name + '.' + uuid.uuid4().hex + '.tmp')
     try:
         temp.write_text(data, encoding='utf-8')
-        os.replace(temp, file)
+        _replace(temp, file)
     finally:
         temp.unlink(missing_ok=True)
 

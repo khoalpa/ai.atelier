@@ -1,7 +1,8 @@
 'use strict';
-const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
+const fs=require('node:fs/promises'),{readFileSync}=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {atomic,read}=require('../repositories/asset-catalog');
 const metadata=require('../../../packages/storage/metadata');
+const {replaceFile}=require('../../../packages/storage/replace-file');
 const execute=require('node:util').promisify(require('node:child_process').execFile);
 const digest=buffer=>crypto.createHash('sha256').update(buffer).digest('hex');
 function createBackupStore(root,options={}){
@@ -11,7 +12,9 @@ function createBackupStore(root,options={}){
   const python=options.python||require('../../../packages/runtime/paths').python(root),sqliteScript=path.join(__dirname,'../../../scripts/backup-sqlite.py');
   const isSqlite=bytes=>bytes.subarray(0,16).toString()==='SQLite format 3\0';
   async function sqliteCopy(source,target){await execute(python,[sqliteScript,source,target],{windowsHide:true,timeout:120000,maxBuffer:1024*1024});}
-  async function consistentBytes(file){const bytes=await fs.readFile(file);if(!isSqlite(bytes))return bytes;await fs.mkdir(home,{recursive:true});const snapshot=path.join(home,'.snapshot-'+crypto.randomUUID()+'.sqlite');try{await sqliteCopy(file,snapshot);return await fs.readFile(snapshot);}finally{await fs.unlink(snapshot).catch(()=>{});}}
+  // The app replaces its JSON records at any time, and Windows refuses that while one is open.
+  // Read each in one step, so that no save in this process can run in between.
+  async function consistentBytes(file){if(/\.json$/i.test(file))return readFileSync(file);const bytes=await fs.readFile(file);if(!isSqlite(bytes))return bytes;await fs.mkdir(home,{recursive:true});const snapshot=path.join(home,'.snapshot-'+crypto.randomUUID()+'.sqlite');try{await sqliteCopy(file,snapshot);return await fs.readFile(snapshot);}finally{await fs.unlink(snapshot).catch(()=>{});}}
   function safe(base,relative){if(typeof relative!=='string'||relative.includes('\\')||relative.split('/').some(x=>!x||x==='.'||x==='..')||path.isAbsolute(relative))throw Error('Đường dẫn trong bản sao lưu không hợp lệ.');const target=path.resolve(base,relative);if(!target.startsWith(path.resolve(base)+path.sep))throw Error('Đường dẫn vượt thư mục sao lưu.');return target;}
   async function walk(base,prefix=''){
     let entries;try{entries=await fs.readdir(base,{withFileTypes:true});}catch(e){if(e.code==='ENOENT')return [];throw e;}
@@ -64,7 +67,7 @@ function createBackupStore(root,options={}){
       }
       await atomic(path.join(safety,'backup-manifest.json'),{schemaVersion:3,mode:'safety',createdAt:new Date().toISOString(),from:name,entries:savedEntries,bytes:savedEntries.reduce((n,e)=>n+e.size,0),restoreMode:'merge'});
       const written=[];
-      async function replace(target,bytes){if(metadata.connection(target)){metadata.write(target,JSON.parse(bytes.toString('utf8')));return;}await fs.mkdir(path.dirname(target),{recursive:true});const temp=target+'.restore-'+crypto.randomUUID()+'.tmp';try{await fs.writeFile(temp,bytes);if(isSqlite(bytes))await sqliteCopy(temp,target);else await fs.rename(temp,target);}finally{await fs.unlink(temp).catch(()=>{});}}
+      async function replace(target,bytes){if(metadata.connection(target)){metadata.write(target,JSON.parse(bytes.toString('utf8')));return;}await fs.mkdir(path.dirname(target),{recursive:true});const temp=target+'.restore-'+crypto.randomUUID()+'.tmp';try{await fs.writeFile(temp,bytes);if(isSqlite(bytes))await sqliteCopy(temp,target);else await replaceFile(temp,target);}finally{await fs.unlink(temp).catch(()=>{});}}
       try{for(const p of plan){const bytes=await fs.readFile(safe(dir,p.e.path));if(manifest.schemaVersion===3&&(bytes.length!==p.e.size||digest(bytes)!==p.e.sha256))throw Error('Tệp sao lưu thay đổi trong khi khôi phục.');await replace(p.target,bytes);written.push(p);}}
       catch(error){const failures=[];for(const p of written.reverse())try{if(p.existed)await replace(p.target,await fs.readFile(safe(safety,p.relative)));else metadata.remove(p.target);}catch(rollbackError){failures.push(p.relative);}throw Error(error.message+(failures.length?' Không thể tự hoàn nguyên '+failures.length+' tệp. Khôi phục bản '+safetyName+'.':' Đã hoàn nguyên các tệp vừa thay đổi.'));}
       return {restored:name,files:plan.length,safetyBackup:path.relative(root,safety),message:'Đã khôi phục và giữ các mục mới chưa có trong bản sao lưu.'};

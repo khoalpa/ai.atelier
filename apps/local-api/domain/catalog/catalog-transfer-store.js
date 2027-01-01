@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const prompts=require('./prompt-store');
+const {replaceFileSync}=require('../../../../packages/storage/replace-file');
 const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const LIBRARIES={makeup:'makeup-styles.json',character:'character-presets.json',export:'export-presets.json',color:'manual/presets.json'};
 const digest=v=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
@@ -57,9 +58,9 @@ function createStore(root=path.resolve(__dirname,'..'),systemFile=prompts.FILE){
     try{
       for(const key of keys){const target=file(key),exists=fs.existsSync(target),backup=path.join(dir,key+'.json');if(exists)fs.copyFileSync(target,backup);fs.mkdirSync(path.dirname(target),{recursive:true});const temp=target+'.'+crypto.randomUUID()+'.tmp';prepared.push({key,target,temp,backup,exists});fs.writeFileSync(temp,JSON.stringify(documents[key],null,2)+'\n',{encoding:'utf8',flag:'wx'});}
       fs.writeFileSync(path.join(dir,'manifest.json'),JSON.stringify(prepared.map(({key,exists})=>({key,exists})),null,2));
-      for(const item of prepared){if(revisions[item.key]!==digest(read(item.key)))throw Error('Dữ liệu thay đổi trong lúc nhập.');fs.renameSync(item.temp,item.target);committed.push(item);}
+      for(const item of prepared){if(revisions[item.key]!==digest(read(item.key)))throw Error('Dữ liệu thay đổi trong lúc nhập.');replaceFileSync(item.temp,item.target);committed.push(item);}
     }catch(error){
-      const failures=[];for(const item of committed.reverse())try{if(item.exists){const temp=item.target+'.rollback-'+crypto.randomUUID();fs.copyFileSync(item.backup,temp);fs.renameSync(temp,item.target);}else fs.unlinkSync(item.target);}catch(e){failures.push(e.message);}
+      const failures=[];for(const item of committed.reverse())try{if(item.exists){const temp=item.target+'.rollback-'+crypto.randomUUID();fs.copyFileSync(item.backup,temp);replaceFileSync(temp,item.target);}else fs.unlinkSync(item.target);}catch(e){failures.push(e.message);}
       if(failures.length)throw Error('Nhập thất bại; khôi phục chưa hoàn tất. Bản sao lưu: '+dir+' · '+failures.join('; '));throw error;
     }finally{for(const item of prepared)if(fs.existsSync(item.temp))fs.unlinkSync(item.temp);}
     return {catalog:prompts.readCatalog(systemFile),documents:keys,backup:path.relative(root,dir).replace(/\\/g,'/')};

@@ -1,5 +1,6 @@
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const promptStore=require('../domain/catalog/prompt-store');
+const {replaceFileSync}=require('../../../packages/storage/replace-file');
 const ROOT=path.resolve(__dirname,'../../..');
 const DEFINITIONS=[
   ['prompts','Prompt và cấu hình tạo ảnh','workspace/prompts.json','Tải lại trang để cập nhật các cửa sổ đang mở.'],
@@ -75,7 +76,7 @@ function createStore(root=process.env.ATELIER_JSON_CONFIG_ROOT||ROOT,promptsFile
     if(absent(item)){fs.mkdirSync(path.dirname(item.file),{recursive:true});fs.writeFileSync(path.join(dir,backup),'{}\n');}
     else fs.copyFileSync(item.file,path.join(dir,backup));
     const temp=item.file+'.'+crypto.randomUUID()+'.tmp';
-    try{fs.writeFileSync(temp,JSON.stringify(data,null,2)+'\n',{encoding:'utf8',flag:'wx'});fs.renameSync(temp,item.file);}finally{if(fs.existsSync(temp))fs.unlinkSync(temp);}
+    try{fs.writeFileSync(temp,JSON.stringify(data,null,2)+'\n',{encoding:'utf8',flag:'wx'});replaceFileSync(temp,item.file);}finally{if(fs.existsSync(temp))fs.unlinkSync(temp);}
     return {...read(id),saved:true,backup};
   }
   function restore(id,backup,expectedRevision){
