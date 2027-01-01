@@ -21,7 +21,7 @@
 .enhance-edge-guide { pointer-events: none; }
 .enhance-inspector .enhance-edge-toggle { display: flex; align-items: center; gap: 8px; margin-block: 12px; }
 .enhance-inspector .enhance-edge-toggle input { width: 18px; height: 18px; margin: 0; padding: 0; }
-.enhance-inspector { width: min(1100px, 95vw); max-height: 92vh; padding: 20px; }
+.enhance-inspector { width: var(--dialog-work-width); max-width: none; max-height: 92vh; padding: 20px; }
 .enhance-inspector-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .enhance-inspector-scroll { overflow: auto; max-height: 65vh; margin-top: 12px; border: 1px solid #aaa5; }
 .enhance-inspector-pair { position: relative; }

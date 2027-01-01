@@ -1,4 +1,4 @@
-.manual-editor { width:calc(100vw - 24px); max-width:1800px; height:calc(100dvh - 24px); max-height:none; padding:0; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--text); overflow:hidden; }
+.manual-editor { width:calc(100vw - 24px); max-width:none; height:calc(100dvh - 24px); max-height:none; padding:0; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--text); overflow:hidden; }
 .manual-editor::backdrop { background:#000b; }
 .manual-editor[open] { display:flex; flex-direction:column; }
 .manual-header { display:flex; gap:12px; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line); flex-shrink:0; }

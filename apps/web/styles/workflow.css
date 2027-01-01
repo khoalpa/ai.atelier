@@ -3,6 +3,7 @@
 .library-card .library-card-actions {display:grid;grid-template-columns:repeat(5,minmax(36px,1fr));gap:6px;padding:0;margin-top:10px;overflow:visible;}
 .library-card .library-card-actions>a {grid-column:1/-1;font-size:10px;}
 .library-card .library-card-actions .library-action-button,.library-card .creative-review-actions .library-action-button {position:relative;display:grid;place-items:center;width:auto;min-width:0;min-height:38px;margin:0;padding:7px;border-radius:8px;}
+#creativeReview .library-grid {grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));}
 .library-card .creative-review-actions {display:grid;grid-template-columns:repeat(6,minmax(34px,1fr));gap:6px;padding:0;margin-top:10px;overflow:visible;}
 .creative-review-actions [data-decision="approved"]{color:var(--green)}.creative-review-actions [data-decision="rejected"]{color:var(--danger)}
 .library-action-button svg {display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;}

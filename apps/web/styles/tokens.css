@@ -31,6 +31,10 @@
   --space-6: 2rem;
   --space-7: 3rem;
 
+  /* Page width: every screen fills the window and shares the header's side gutter. */
+  --page-gutter: 18px;
+  --dialog-work-width: calc(100vw - 2 * var(--page-gutter));
+
   /* Shape and controls */
   --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
@@ -325,4 +329,8 @@
 
 @layer tokens {
   :root { --color-prompt-t5: #d8b4fe; --color-prompt-t5-soft: #281b3b; }
+}
+
+@layer tokens {
+  @media (max-width: 920px) { :root { --page-gutter: 12px; } }
 }

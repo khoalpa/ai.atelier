@@ -1,4 +1,4 @@
-#clothEditor {width:min(94vw,1120px);max-height:94vh;padding:20px;border:1px solid #65778e;border-radius:16px;color:inherit;background:var(--panel,#192331)}
+#clothEditor {width:var(--dialog-work-width);max-width:none;max-height:94vh;padding:20px;border:1px solid #65778e;border-radius:16px;color:inherit;background:var(--panel,#192331)}
 #clothEditor::backdrop {background:#020817bb}
 #clothEditor h2,#clothEditor p {margin:0 0 10px}
 #clothEditor .clothRow,#clothEditor label {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -40,7 +40,7 @@
 
 #clothEditor .clothHelpHeader {flex-wrap:wrap}
 #clothToolbarToggle {margin-left:auto}
-#clothEditor.clothCompact {width:96vw;max-width:96vw;max-height:96dvh;padding:6px;box-sizing:border-box}
+#clothEditor.clothCompact {max-height:96dvh;padding:6px;box-sizing:border-box}
 #clothEditor.clothCompact > :is(.clothRow,p),
 #clothEditor.clothCompact :is(#clothTitle,#clothHelpOpen) {display:none}
 #clothEditor.clothCompact .clothHelpHeader {margin:0 0 4px}
