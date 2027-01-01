@@ -44,6 +44,19 @@ vm.createContext(context);vm.runInContext(require('./helpers/source').read('app/
   get('inpaintModelSelect').value='powerpaint-v2-1';get('inpaintFillMode').value='restore_person';
   result=context.runInpaint();await settle();assert(!ui.prompt().readOnly);ui.type(ui.prompt(),'red wool coat');await ui.submit();await result;
   assert.deepEqual(plain(runs.at(-1).body.confirmedPrompts.steps),{main:{prompt:'red wool coat',negativePrompt:'automatic'}});assert.equal(runs.at(-1).body.prompt,'');
+  // Object settings are marked only when the module says so; the same click without it sends the previous request.
+  get('garmentGuard').checked=true;get('inpaintFillMode').value='background';
+  const seen=[];
+  for(const allowed of [undefined,false,true]){
+    context.ObjectRemoval=allowed===undefined?undefined:{active:()=>true,prepare:async()=>allowed};
+    result=context.runInpaint();await settle();await ui.submit();await result;
+    const {jobId,...sent}=runs.at(-1).body;seen.push(JSON.stringify(sent));
+    assert.equal(sent.objectRemoval,allowed===true?true:undefined);assert.equal(sent.garmentStructure.enabled,allowed!==true);
+  }
+  assert.equal(seen[0],seen[1],'A selection that touches a person is sent exactly as before');
+  context.ObjectRemoval={active:()=>true,prepare:async()=>{throw Error('Vùng chọn đã đổi.');}};
+  const before=ui.plans.length;await context.runInpaint();assert.equal(ui.plans.length,before);assert.equal(messages.at(-1),'Vùng chọn đã đổi.');
+  context.ObjectRemoval=undefined;
   const count=ui.plans.length;get('inpaintModelSelect').value='big-lama';await context.runInpaint();
   assert.equal(ui.plans.length,count);assert.equal(runs.at(-1).body.confirmedPrompts,undefined);
   console.log('OK: confirmation gate, edits, empty validation, reset, cancel, duplicate clicks, preview errors and request payload.');

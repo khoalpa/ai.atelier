@@ -15,6 +15,11 @@
     "trousers": "a person wearing trousers",
     "skirt": "a person wearing a skirt"
   },
+  "objectRemoval": {
+    "powerpaint": "empty scene blur",
+    "person": "person, hand",
+    "shadow": "shadow"
+  },
   "removalNegative": {
     "common": "object remnants, duplicate objects, ghost outlines, hard mask edges, color mismatch, patchy blur",
     "corrective": "recreated target silhouette, residual target shadows, ghost reflections",

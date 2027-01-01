@@ -17,7 +17,7 @@ function validate(v){
     if(!Object.hasOwn(v,group))continue;
     if(!object(v[group]))throw new Error('Nhóm prompt không hợp lệ: '+group);
     for(const [id,value] of Object.entries(v[group])){
-      text(value,group!=='contentSafety' && group!=='lowerDetection');
+      text(value,!['contentSafety','lowerDetection','objectRemoval'].includes(group));
       if(!Object.hasOwn(defaults,id)||variables(value)!==variables(defaults[id]))throw new Error('Tên hoặc biến prompt không hợp lệ: '+id);
     }
   }

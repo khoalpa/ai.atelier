@@ -195,7 +195,7 @@ async function runInpaint() {
   if(descriptionTryonRunning)return deps.setMessage('Hãy hoàn tất tác vụ thay trang phục hiện tại.', 'error');
   if (!deps.current || !deps.sourceImage) return deps.setMessage('Hãy chọn ảnh cần chỉnh sửa trước.', 'error');
   if(typeof syncRemovalFillMode==='function')syncRemovalFillMode();
-  const maskStats = deps.editableMaskStats();
+  let maskStats = deps.editableMaskStats();
   if(maskStats.overlap && !window.confirm(maskStats.overlap+' pixel nằm trong cả vùng xóa và vùng bảo vệ. Các pixel này sẽ giữ nguyên. Tiếp tục?')){
     deps.$('inspectSelection')?.click();
     return;
@@ -205,6 +205,15 @@ async function runInpaint() {
     return;
   }
   if(inpaintPromptReviewPending||deps.activeJobId)return deps.setMessage('Hãy hoàn tất xác nhận hoặc tác vụ hiện tại.', 'error');
+  let objectRemoval=false;
+  if(globalThis.ObjectRemoval?.active()){
+    inpaintPromptReviewPending=true;
+    try{
+      objectRemoval=await globalThis.ObjectRemoval.prepare();
+      maskStats=deps.editableMaskStats();
+    }catch(error){return deps.setMessage(error.message,'error');}
+    finally{inpaintPromptReviewPending=false;}
+  }
   const selectedObject=deps.$('accessoryPreset').selectedOptions[0];
   const preset=selectedObject.dataset.preset||selectedObject.value;
   const request={
@@ -244,6 +253,8 @@ async function runInpaint() {
         semanticCheck: true,
         ...globalThis.RemovalReview.options(),
       };
+  // The clothing guard keeps every edge next to the selection, so it also keeps the outline of an object.
+  if(objectRemoval){request.objectRemoval=true;request.garmentStructure.enabled=false;}
   const fill=deps.$('inpaintFillMode');
   const instruction=deps.$('inpaintFillModePrompt');
   if(!['background','base_layer','reconstruct_body','restore_person'].includes(request.fillMode))return deps.setMessage('Hãy chọn cách lấp vùng xóa.', 'error');
@@ -284,6 +295,7 @@ async function runInpaint() {
     if(useModel&&!quickRemoval){
       if(!restorePerson)request.previewPrompt=[request.prompt.trim(),request.fillInstruction,deps.$('inpaintPreservationPrompt').value.trim()].filter(Boolean).join('\n');
       const review=await globalThis.PromptConfirmation.review('inpaint',request,{title:fill.selectedOptions?.[0]?.textContent||'Xóa vật thể',
+        note:objectRemoval&&request.modelId==='powerpaint-v2-1'?'PowerPaint xóa đồ vật sạch hơn khi chỉ nhận câu ngắn này, nên phần mô tả và điều cần tránh trong Studio không được gửi. Bạn vẫn sửa được ở đây.':'',
         watch:()=>[deps.$('inpaintModelSelect').value,deps.binaryMaskDataUrl(false),deps.binaryMaskDataUrl(false,true)]});
       if(!review)return;
       ({confirmedPrompts}=review);confirmedText=confirmedPrompts?.steps.main;
