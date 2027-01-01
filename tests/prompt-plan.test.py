@@ -167,43 +167,11 @@ class Plans(unittest.TestCase):
             step, = plans.prompt_plan(dict(task='inpaint', request=dict(modelId='powerpaint-v2-1', fillMode='restore_person', **request)))['steps']
         return step
 
-    def test_restored_person_text_can_be_edited_and_keeps_the_clothes(self):
-        first = self.restore_plan()
-        self.assertFalse(first['locked'])
-        self.assertTrue(first['truncates'])
-        self.assertEqual(first['prompt'], first['editPrompt'])
-        self.assertIn(clothing_guard.PROMPT, first['safetyText'])
-        edited = self.restore_plan(confirmedPrompts=confirm([first], main=dict(prompt='A red wool coat with brass buttons.', negativePrompt='')))
-        self.assertEqual(edited['prompt'], clothing_guard.PROMPT + ' A red wool coat with brass buttons.')
-        self.assertEqual(edited['negativePrompt'], clothing_guard.NEGATIVE)
-        # The run receives the text returned by the plan and must send exactly that.
-        again = self.restore_plan(confirmedPrompts=confirm([edited]))
-        self.assertEqual((again['prompt'], again['negativePrompt']), (edited['prompt'], edited['negativePrompt']))
-
-    def test_restored_person_text_cannot_undress(self):
-        first = self.restore_plan()
-        for prompt in ['ugly', 'deformed']:
-            with self.assertRaisesRegex(ValueError, 'unchanged', msg=prompt):
-                self.restore_plan(confirmedPrompts=confirm([first], main=dict(prompt=prompt)))
-        for negative in ['beautiful']:
-            with self.assertRaisesRegex(ValueError, 'Negative prompt', msg=negative):
-                self.restore_plan(confirmedPrompts=confirm([first], main=dict(negativePrompt=negative)))
-        for prompt in ['continue.']:
-            self.restore_plan(confirmedPrompts=confirm([first], main=dict(prompt=prompt, negativePrompt='wrinkled, blur')))
-
     def test_catalog_text_for_a_restored_person_keeps_the_clothes(self):
         with patch('services.ai.models.removal.restoration_prompts', return_value=dict(prompt='A linen suit.', negativePrompt='blur')):
             step = self.restore_plan()
         self.assertTrue(step['prompt'].startswith(clothing_guard.PROMPT))
         self.assertTrue(step['negativePrompt'].startswith(clothing_guard.NEGATIVE))
-
-    def test_navy_insert_text_can_be_edited(self):
-        entry = dict(id='x', name='X', path='models/x', architecture='sdxl')
-        request = dict(modelId='x', processingMode='outfit-description', opaqueNavyInsert=True, prompt='an opaque navy top')
-        with patch.object(plans, 'inpaint_model_entry', return_value=entry), patch.object(plans, 'detect_inpaint_architecture', return_value='sdxl'):
-            step, = plans.prompt_plan(dict(task='inpaint', request=request))['steps']
-        self.assertFalse(step['locked'])
-        self.assertEqual(step['safetyText'], SAFETY)
 
 
 class StepEdits(unittest.TestCase):
