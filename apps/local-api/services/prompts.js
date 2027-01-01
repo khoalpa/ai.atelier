@@ -169,7 +169,8 @@ async function promptAssist(req, res) {
         deps.readCatalog().components['promptBuilder.assessment']
       );
     }
-    instruction += '\nBe concise. Keep suggestion under 900 words, each change or warning under 20 words, and return no more than 5 changes and 5 warnings. Use empty arrays instead of explanations when none apply.';
+    const limits = deps.readCatalog().assistResponse?.limits ?? require('../../../packages/prompting/runtime-defaults.json').assistResponse.limits;
+    if (limits.trim()) instruction += '\n' + limits.trim();
     const message = {role:'user',content:instruction};
     if (images.length) message.images = images;
     const assistant=quality.assistant;

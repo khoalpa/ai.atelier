@@ -1,4 +1,20 @@
 {
+  "removalRetry": {
+    "residual": "Remove every remaining fragment and continue the surrounding surface through the entire selected area.",
+    "unchanged": "Fully replace the selected pixels; do not preserve the original object's color, outline, or texture.",
+    "preservation": "Preserve every pixel and detail outside the selected region.",
+    "boundary": "Match color, lighting, texture, and structural lines continuously across the selected boundary."
+  },
+  "assistResponse": {
+    "limits": "Be concise. Keep suggestion under 900 words, each change or warning under 20 words, and return no more than 5 changes and 5 warnings. Use empty arrays instead of explanations when none apply."
+  },
+  "builderVariation": {
+    "direction": "Variation direction: {angle}"
+  },
+  "lowerDetection": {
+    "trousers": "a person wearing trousers",
+    "skirt": "a person wearing a skirt"
+  },
   "removalNegative": {
     "common": "object remnants, duplicate objects, ghost outlines, hard mask edges, color mismatch, patchy blur",
     "corrective": "recreated target silhouette, residual target shadows, ghost reflections",

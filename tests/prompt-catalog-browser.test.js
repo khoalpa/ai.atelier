@@ -6,6 +6,12 @@ async function scenario(fail){
   const window={ATELIER_PROMPTS:catalog,addEventListener:(_,fn)=>load=fn,setMessage:value=>messages.push(value),applyManagedPromptDefaults:()=>{updated=true;}};
   const context={window,document:{getElementById:id=>fields[id]},localStorage:{getItem:key=>storage.get(key)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},crypto:{randomUUID:()=> 'test-browser-id'},fetch:async(_,options)=>{request=JSON.parse(options.body);return {ok:!fail,json:async()=>fail?{ok:false,error:'Offline'}:{ok:true,catalog}};}};
   window.ATELIER_RUNTIME_PROMPTS=require('../packages/prompting/runtime-defaults.json');
+  // Use the exclusion phrase asserted below regardless of local Studio edits.
+  catalog.contentSafety={...catalog.contentSafety,exclusions:'no NSFW, no nudity, no explicit sexual content'};
+  catalog.removalRetry={boundary:'Custom seam'};
+  catalog.lowerDetection={skirt:'Custom skirt'};
+  catalog.builderVariation={direction:'Custom {angle}'};
+  catalog.assistResponse={limits:'Custom limit'};
   catalog.removalDescriptions={hat:'Saved hat'};
   catalog.removalNegative={'targets.hat':'Custom negative'};
   const complete=require('../scripts/complete-prompt-catalog');

@@ -2,7 +2,7 @@ const vm=require('vm'),assert=require('assert');
 const {Element,setup,step,settle,plain}=require('./helpers/prompt-dialog');
 const source=require('./helpers/source').read('app/public/app.js','utf8');
 const code=source.slice(source.indexOf('let inpaintPromptReviewPending='),source.indexOf('async function loadRuntimeModelStatus'));
-const ui=setup({steps:request=>[step('main',{prompt:request.previewPrompt||'fixed text',editPrompt:request.previewPrompt||'fixed text',locked:request.fillMode==='restore_person',
+const ui=setup({steps:request=>[step('main',{prompt:request.previewPrompt||'fixed text',editPrompt:request.previewPrompt||'fixed text',
   negativePrompt:['automatic',request.negativePrompt].filter(Boolean).join(', ')})]});
 const get=ui.get;
 get('accessoryPreset').selectedOptions=[{value:'glasses',dataset:{}}];
@@ -40,10 +40,10 @@ vm.createContext(context);vm.runInContext(require('./helpers/source').read('app/
     assert.equal(jobs.length,1,'A changed mode, mask or model invalidates the review');assert(/đổi/.test(messages.at(-1)));
   }
   ui.state.status=500;await context.runInpaint();assert.equal(jobs.length,1,'Preview failure cannot start generation');ui.state.status=200;
-  // Restoring a person shows its fixed text; Big-LaMa has no text to show.
+  // Restoring a person can be edited; Big-LaMa has no text to show.
   get('inpaintModelSelect').value='powerpaint-v2-1';get('inpaintFillMode').value='restore_person';
-  result=context.runInpaint();await settle();assert(ui.prompt().readOnly);await ui.submit();await result;
-  assert.deepEqual(plain(runs.at(-1).body.confirmedPrompts.steps),{main:{prompt:'fixed text',negativePrompt:'automatic'}});assert.equal(runs.at(-1).body.prompt,'');
+  result=context.runInpaint();await settle();assert(!ui.prompt().readOnly);ui.type(ui.prompt(),'red wool coat');await ui.submit();await result;
+  assert.deepEqual(plain(runs.at(-1).body.confirmedPrompts.steps),{main:{prompt:'red wool coat',negativePrompt:'automatic'}});assert.equal(runs.at(-1).body.prompt,'');
   const count=ui.plans.length;get('inpaintModelSelect').value='big-lama';await context.runInpaint();
   assert.equal(ui.plans.length,count);assert.equal(runs.at(-1).body.confirmedPrompts,undefined);
   console.log('OK: confirmation gate, edits, empty validation, reset, cancel, duplicate clicks, preview errors and request payload.');

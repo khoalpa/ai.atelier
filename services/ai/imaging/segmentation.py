@@ -8,6 +8,7 @@ import cv2
 import io
 import numpy as np
 import torch
+from services.ai.prompting.catalog import runtime_group
 from services.ai.models.pipelines import _detector, _transformer_detector, load_pose_model, load_predictor
 from services.ai.runtime.configuration import DWPOSE_ROOT, POSE_MODEL, ROOT, SAMPLES, device
 
@@ -755,7 +756,8 @@ def _lower_type(source, mask):
 
     # A cropped hem or an occluding object can leave too few parsed pixels.
     # Compare the local crop with both descriptions, without any position hints.
-    model, preprocess, text = _lower_clip()
+    model, preprocess = _lower_clip()
+    text = _lower_labels()
     crop = source.crop((x,max(0,y-width//4),r,b)).resize((224,224))
     with torch.inference_mode():
         views = torch.stack([preprocess(crop), preprocess(ImageOps.mirror(crop))])
@@ -767,8 +769,13 @@ def _lower_type(source, mask):
 def _lower_clip():
     import clip
     model, preprocess = clip.load(str(ROOT/"weights/clip/ViT-B-32.pt"), device="cpu")
-    text = clip.tokenize(["a person wearing trousers", "a person wearing a skirt"])
-    return model, preprocess, text
+    return model, preprocess
+
+
+def _lower_labels():
+    import clip
+    labels = runtime_group("lowerDetection")
+    return clip.tokenize([labels["trousers"], labels["skirt"]], truncate=True)
 
 
 def detect_regions(body: dict) -> dict:

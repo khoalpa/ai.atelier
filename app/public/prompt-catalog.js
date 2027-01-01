@@ -197,6 +197,18 @@
       const row=add('Xóa vật thể · Negative tự ghép · '+group,label,'removalNegative',key);
       row.value=row.saved??value;
     }
+    const managedGroups={
+      removalRetry:['Xóa vật thể · Hướng dẫn khi thử lại',{residual:'Còn sót vật thể',unchanged:'Ảnh chưa thay đổi',preservation:'Giữ chi tiết ngoài vùng chọn',boundary:'Khớp đường biên hoặc chưa xác minh'}],
+      assistResponse:['Trợ lý AI',{limits:'Giới hạn độ dài và số lượng đề xuất'}],
+      builderVariation:['Tạo ảnh theo chủ đề',{direction:'Hướng dẫn tạo biến thể'}],
+      lowerDetection:['Nhận diện trang phục · CLIP',{trousers:'Quần dài',skirt:'Chân váy'}]
+    };
+    for(const [key,[group,labels]] of Object.entries(managedGroups)){
+      for(const [id,value] of Object.entries(global.ATELIER_RUNTIME_PROMPTS?.[key]??{})){
+        const row=add(group,labels[id]||id,key,id);
+        row.value=row.saved??value;
+      }
+    }
     const retryLabels={base:'Khung hình chung',chair:'Ghế',glasses:'Kính',bicycle:'Xe đạp',teapot:'Ấm trà',chairOblique:'Ghế nhìn nghiêng',glassesOblique:'Kính nhìn nghiêng · Lần 1',glassesSecond:'Kính nhìn nghiêng · Lần 2',negative:'Negative · Góc nghiêng',negativeGlasses:'Negative · Kính',negativeChair:'Negative · Ghế'};
     for(const [key,value] of Object.entries(global.ATELIER_RUNTIME_PROMPTS?.geometryRetry??{})){
       const row=add('SD 3.5 · Tạo lại khi sai hình dạng',retryLabels[key]||key,'geometryRetry',key);
@@ -299,7 +311,7 @@
     save.onclick=async()=>{
       const row=active,shared=row.path[0]==='contentSafety'&&row.path[1]==='exclusions';
       const value=shared?text.value.trim().replace(/\.+$/,'').trim():text.value;
-      if(row.group===safetyGroup&&!value.trim()){status.textContent='Hãy nhập nội dung trước khi lưu.';return;}
+      if((row.group===safetyGroup||row.path[0]==='lowerDetection')&&!value.trim()){status.textContent='Hãy nhập nội dung trước khi lưu.';return;}
       if(tokens(value)!==tokens(row.value)){status.textContent='Hãy giữ nguyên các biến trong dấu ngoặc nhọn.';return;}
       if(value===row.value){status.textContent='Nội dung chưa thay đổi.';return;}
       const url='/api/json-config/prompts';

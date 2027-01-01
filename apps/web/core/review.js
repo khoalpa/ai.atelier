@@ -48,7 +48,7 @@ async function cleanupOldJobs() {
   const previewResponse=await fetch('/api/cleanup-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({retentionDays})});
   const preview=await previewResponse.json();if(!previewResponse.ok||!preview.ok)throw new Error(preview.error||'Không thể xem trước');
   if(!preview.fileCount)return deps.setMessage('Không có checkpoint cũ cần dọn.','success');
-  if(!confirm(`Xóa ${preview.fileCount} tệp của ${preview.jobCount} job đã hoàn tất/hủy? Ảnh và báo cáo được giữ lại.`))return;
+  if(!confirm(`Xóa ${preview.fileCount} bản ghi của ${preview.jobCount} tác vụ${preview.batchCount?` và ${preview.batchCount} lô`:''} đã hoàn tất hoặc đã hủy? Ảnh và báo cáo được giữ lại.`))return;
   const response=await fetch('/api/cleanup-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({retentionDays,confirm:true})});
   const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Không thể dọn checkpoint');
   deps.setMessage(`Đã dọn ${result.fileCount} tệp checkpoint; ảnh và báo cáo được giữ lại.`,'success');

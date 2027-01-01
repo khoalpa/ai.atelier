@@ -11,6 +11,10 @@ try{
   candidate.defaults.presets.glasses='Imported reset value';
   candidate.library[0].text='Imported library prompt';
   candidate.promptAssist.system='Imported assistant system instruction';
+  candidate.removalRetry={boundary:'Blend the edge'};
+  candidate.assistResponse={limits:'Use short sentences'};
+  candidate.builderVariation={direction:'Try {angle}'};
+  candidate.lowerDetection={skirt:'A skirt',trousers:'Trousers'};
   candidate.ui.quickIdea1='Imported quick idea';
   const before=fs.readFileSync(file,'utf8'),preview=s.previewImport(candidate,file);
   assert.equal(fs.readFileSync(file,'utf8'),before);assert(!fs.existsSync(path.join(dir,'backups')));

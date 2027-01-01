@@ -94,9 +94,7 @@ def resolve_inpaint_prompts(body: dict, architecture: str = "", profile: dict | 
             raise ValueError("Hãy nhập mô tả trang phục hoặc phụ kiện mới")
         prompt = task_prompt("outfit-description", description=description)
         negative = str(body.get("negativePrompt") or "").strip()
-        # The opaque-insert instruction is fixed safety text, so it is shown but never edited.
-        step = define("main", "Mô tả trang phục mới", prompt, negative, locked=body.get("opaqueNavyInsert") is True)
-        prompt, negative = confirmed_main(body, step)
+        prompt, negative = confirmed_main(body, define("main", "Mô tả trang phục mới", prompt, negative))
         return {"prompt": prompt.strip(), "negativePrompt": negative.strip(), "generatedNegativePrompt": negative.strip()}
     if body.get("removalPreset") and body.get("fillMode") not in ("background", "base_layer", "reconstruct_body"):
         raise ValueError("Thiếu hoặc sai cách lấp vùng xóa trong Studio.")
@@ -137,11 +135,16 @@ def resolve_inpaint_prompts(body: dict, architecture: str = "", profile: dict | 
 
 
 def restoration_step() -> dict:
-    """Restoring a person always sends the fixed content-safety text."""
+    """The text can be edited, but the clauses that keep the person clothed are always sent."""
     from services.ai.models.removal import restoration_prompts
+    from services.ai.prompting.catalog import RUNTIME_DEFAULTS
+    from services.ai.prompting.clothing_guard import NOTICE, guard
     from services.ai.prompting.confirmation import define
-    text = restoration_prompts()
-    return define("main", "Khôi phục vùng người", text["prompt"], text["negativePrompt"], locked=True)
+    text, shipped = restoration_prompts(), RUNTIME_DEFAULTS["contentSafety"]
+    prompt, negative = text["prompt"], text["negativePrompt"]
+    if (prompt, negative) != (shipped["restorePositive"], shipped["restoreNegative"]):
+        prompt, negative = guard(prompt, negative)
+    return define("main", "Khôi phục vùng người", prompt, negative, guard=guard, guard_text=NOTICE)
 
 
 def inpaint_removal_check(source: Image.Image, result: Image.Image, mask: Image.Image, removal_target: str) -> dict:
@@ -382,10 +385,9 @@ def inpaint(body: dict) -> dict:
     if cpu or architecture == "lama":
         resolved = dict(prompt="", negativePrompt="", generatedNegativePrompt="")
     elif restore_person:
-        from services.ai.models.removal import restoration_prompts
-        from services.ai.prompting.confirmation import confirmed_main
-        resolved = restoration_prompts()
-        confirmed_main(submitted, restoration_step())
+        from services.ai.prompting.confirmation import resolve
+        text, negative = resolve(submitted, restoration_step())
+        resolved = dict(prompt=text, negativePrompt=negative, generatedNegativePrompt=negative)
     else:
         resolved = resolve_inpaint_prompts(body, architecture, profile)
     prompt, generated_negative = resolved["prompt"], resolved["generatedNegativePrompt"]

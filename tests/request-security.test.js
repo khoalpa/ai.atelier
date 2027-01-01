@@ -24,7 +24,7 @@ async function request(port, route, headers = {}, method = 'POST') {
       child.once('error',error=>{clearTimeout(timer);reject(error);});
       child.once('exit',code=>{clearTimeout(timer);reject(new Error('Server exited '+code));});
     });
-    for(const route of ['/api/models/delete','/api/reset-data','/api/cleanup-jobs','/api/restart-web','/api/inpaint','/api/library-remove','/api/review','/api/manual/assets','/api/manual/projects','/api/manual/export','/api/manual/presets','/api/regions','/api/export-presets','/api/work-queue','/api/asset-catalog','/api/review-creative','/api/manual-cutout','/api/restore-backup','/api/backup-verify']) {
+    for(const route of ['/api/models/delete','/api/reset-data','/api/cleanup-jobs','/api/jobs/delete','/api/restart-web','/api/inpaint','/api/library-remove','/api/review','/api/manual/assets','/api/manual/projects','/api/manual/export','/api/manual/presets','/api/regions','/api/export-presets','/api/work-queue','/api/asset-catalog','/api/review-creative','/api/manual-cutout','/api/restore-backup','/api/backup-verify']) {
       for(const headers of [{Origin:'https://other.example'}, {'Sec-Fetch-Site':'cross-site'}, {Origin:'null'}, {Host:`attacker.example:${port}`}]) {
         assert.equal((await request(port,route,headers)).status,403,route+' must reject '+JSON.stringify(headers));
       }
