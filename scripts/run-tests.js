@@ -45,11 +45,11 @@ if (!fs.existsSync(path.join(stage,'models'))) require('./seed-models')(stage);
 // Historical sample IDs can resolve to the private, read-only archive.
 const sampleArchive=path.join(root,'workspace','sample-archive'),stageArchive=path.join(stage,'workspace','sample-archive');
 if(fs.existsSync(sampleArchive)&&!fs.existsSync(stageArchive)){fs.mkdirSync(path.dirname(stageArchive),{recursive:true});linkInput(sampleArchive,stageArchive);}
-for(const name of ['config.json','prompts.json','character-presets.json','makeup-styles.json','export-presets.json']) {
+for(const name of ['config.json','character-presets.json','makeup-styles.json','export-presets.json']) {
   const source=path.join(root,'workspace',name),target=path.join(stage,'workspace',name);
   if(fs.existsSync(source)){fs.mkdirSync(path.dirname(target),{recursive:true});fs.copyFileSync(source,target);}
 }
-// A clean checkout has no saved catalog; test the one it ships with.
+// Test the shipped catalog independently of the user's saved prompt edits.
 require('../packages/prompting/seed-catalog').seedCatalog(stage);
 for(const name of ['reference-profiles.json','golden-baseline.json']) {
   const source=path.join(root,'workspace','review',name),target=path.join(stage,'workspace','review',name);
