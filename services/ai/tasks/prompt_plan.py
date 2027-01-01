@@ -12,6 +12,7 @@ from services.ai.models.pipelines import detect_inpaint_architecture, inpaint_mo
 from services.ai.prompting.confirmation import VERSION, define, resolve, split_safety
 from services.ai.prompting.limits import preview_encoder_prompts
 from services.ai.runtime.configuration import INPAINT_MODEL, OUTPUTS, ROOT
+from services.ai.runtime.shared_files import read_text
 
 TOKEN_ERROR = 'Không thể đọc tokenizer của model. Chưa xác định được số token.'
 
@@ -25,7 +26,7 @@ def _inpaint_model(model_id=''):
 
 
 def _registered_model(model_id):
-    models = json.loads((ROOT / 'models/registry.json').read_text(encoding='utf-8'))['models']
+    models = json.loads(read_text(ROOT / 'models/registry.json'))['models']
     entry = next((item for item in models if item.get('id') == model_id), {})
     return dict(id=model_id, name=entry.get('name') or model_id, path=None, architecture=entry.get('architecture'), entry=entry)
 

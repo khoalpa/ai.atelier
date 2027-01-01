@@ -11,6 +11,7 @@ const { createBackupStore } = require('../apps/local-api/infrastructure/backup-s
 const { createQueueStore } = require('../apps/local-api/repositories/work-queue-store');
 const prompts = require('../apps/local-api/domain/catalog/prompt-store');
 const catalogs = require('../apps/local-api/domain/catalog/catalog-transfer-store');
+const createModels = require('../apps/local-api/services/models');
 const makeRoot = require('./helpers/config-root');
 const windows = { skip: process.platform !== 'win32' && 'only Windows locks a file against replacement' };
 
@@ -129,6 +130,70 @@ test(
     assert.equal((await store.verify(saved.name)).verified, true);
   }),
 );
+
+// A second name for the same file. Writing into the file changes it too, and a reader
+// could see half of that. Replacing the file leaves the old content here.
+function previous(file) {
+  const link = file + '.previous';
+  fs.rmSync(link, { force: true });
+  fs.linkSync(file, link);
+  return () => fs.readFileSync(link, 'utf8');
+}
+
+test('model choices replace both files as a whole', async () => {
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'atelier-models-'));
+  const at = (...parts) => path.join(root, ...parts);
+  const CONFIG_FILE = at('workspace/config.json'),
+    MODEL_REGISTRY = at('models/registry.json');
+  try {
+    const model = { id: 'sam2-tiny', name: 'SAM', path: 'models/sam2-tiny', kind: 'segmentation', architecture: 'sam2' };
+    Object.assign(model, { configKey: 'samModel', textEncoder: 'none', requiredFiles: ['weights.bin'] });
+    fs.mkdirSync(at('models/sam2-tiny'), { recursive: true });
+    fs.mkdirSync(at('workspace'));
+    fs.writeFileSync(at('models/sam2-tiny/weights.bin'), '{}');
+    fs.writeFileSync(at('candidates.json'), '{"schemaVersion":1,"candidates":[]}');
+    const registry = { schemaVersion: 1, models: [model] };
+    fs.writeFileSync(MODEL_REGISTRY, JSON.stringify(registry));
+    fs.writeFileSync(CONFIG_FILE, '{}');
+    const service = createModels({
+      fs,
+      path,
+      ROOT: root,
+      CONFIG_FILE,
+      MODEL_REGISTRY,
+      EXTERNAL_MODEL_SOURCES: at('sources.json'),
+      MODEL_CANDIDATES: at('candidates.json'),
+      MODEL_HISTORY: at('history'),
+      MODEL_DOWNLOADS: new Map(),
+      safeJoin: (base, value) => path.join(base, value),
+      readCatalog: () => ({ runtimePresets: { modelInpaintProfiles: {} } }),
+      parseJson: async (request) => request,
+      send: (response, status, body) => Object.assign(response, { status, body }),
+    });
+    const respond = async (action, body) => {
+      const response = {};
+      await action(body, response);
+      assert.equal(response.status, 200, response.body);
+    };
+    const saves = [
+      [CONFIG_FILE, () => respond(service.selectFeatureModel, { featureId: 'segmentation', modelId: 'sam2-tiny' })],
+      [CONFIG_FILE, () => respond(service.activateModel, { id: 'sam2-tiny' })],
+      [MODEL_REGISTRY, () => service.saveModelRegistry(registry, 'test')],
+    ];
+    for (const [file, save] of saves) {
+      const before = fs.readFileSync(file, 'utf8'),
+        old = previous(file);
+      await new Promise((resolve) => setTimeout(resolve, 2)); // Each save carries a new time.
+      await save();
+      assert.notEqual(fs.readFileSync(file, 'utf8'), before);
+      assert.equal(old(), before, path.basename(file) + ' was written in place');
+    }
+    assert.equal(JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')).featureModels.segmentation, 'sam2-tiny');
+    assert.deepEqual(leftovers(CONFIG_FILE).concat(leftovers(MODEL_REGISTRY)), []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test(
   'a file that stays open is reported with the original error and left unchanged',
