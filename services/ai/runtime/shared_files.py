@@ -22,7 +22,8 @@ def _retry(action):
 
 
 def read_text(file):
-    return _retry(lambda: Path(file).read_text(encoding='utf-8'))
+    # Windows PowerShell starts a UTF-8 file with a byte order mark, which JSON does not allow.
+    return _retry(lambda: Path(file).read_text(encoding='utf-8-sig'))
 
 
 def write_text(file, text):

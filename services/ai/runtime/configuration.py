@@ -28,9 +28,16 @@ SERVICE_STARTED_AT = datetime.now(timezone.utc).isoformat()
 CONFIG_FILE = ROOT / "workspace" / "config.json"
 
 
+def read_local_config():
+    config = json.loads(read_text(CONFIG_FILE)) if CONFIG_FILE.exists() else {}
+    if not isinstance(config, dict):
+        raise ValueError("config.json must contain an object")
+    return config
+
+
 def load_local_config():
     try:
-        return json.loads(read_text(CONFIG_FILE)) if CONFIG_FILE.exists() else {}
+        return read_local_config()
     except Exception:
         return {}
 
@@ -67,7 +74,15 @@ def mark_model_config_applied():
         "florenceModel": str(FLORENCE_ROOT.resolve()),
         "birefnetModel": str(BIREFNET_ROOT.resolve()),
     }
-    updated = {**LOCAL_CONFIG, "modelRestartRequired": False, "modelAppliedAt": datetime.now(timezone.utc).isoformat(), "modelAppliedPaths": applied_paths}
+    # Loading this service takes a while, so settings may have been saved since it read them.
+    try:
+        current = read_local_config()
+    except (OSError, ValueError) as error:
+        print(f"workspace/config.json cannot be read and was left unchanged ({type(error).__name__})")
+        return
+    # Those settings are not in use yet: keep asking for the restart that applies them.
+    restart_required = current != LOCAL_CONFIG and bool(current.get("modelRestartRequired"))
+    updated = {**current, "modelRestartRequired": restart_required, "modelAppliedAt": datetime.now(timezone.utc).isoformat(), "modelAppliedPaths": applied_paths}
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
     write_text(CONFIG_FILE, json.dumps(updated, ensure_ascii=False, indent=2))
 

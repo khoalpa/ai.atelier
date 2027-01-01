@@ -88,10 +88,10 @@ class ReplaceTests(unittest.TestCase):
     def test_configuration_is_replaced_as_a_whole(self):
         # Writing into the file would change its second name too, and a reader could see half of it.
         config,before=self.directory/'config.json',self.directory/'before.json'
-        config.write_text('{"notes":"old"}',encoding='utf-8');os.link(config,before)
-        with patch.object(configuration,'CONFIG_FILE',config),patch.object(configuration,'LOCAL_CONFIG',{'notes':'kept'}):
+        config.write_text('{"notes":"kept"}',encoding='utf-8');os.link(config,before)
+        with patch.object(configuration,'CONFIG_FILE',config):
             configuration.mark_model_config_applied()
-        self.assertEqual(before.read_text(encoding='utf-8'),'{"notes":"old"}')
+        self.assertEqual(before.read_text(encoding='utf-8'),'{"notes":"kept"}')
         self.assertEqual(json.loads(config.read_text(encoding='utf-8'))['notes'],'kept')
         self.assertEqual(list(self.directory.glob('*.tmp')),[])
 
