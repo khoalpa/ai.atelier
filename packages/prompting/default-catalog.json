@@ -144,17 +144,17 @@
     "assistContext.model": "Model tạo ảnh: {value}",
     "assistContext.negative": "Negative prompt hiện có: {value}",
     "assistContext.image": "Mô tả ảnh: {value}",
-    "outfitDescription": "Place {description} in the selected region. Match the source perspective, contact shadows and occlusion at the edges. Keep the person's identity and pose, the background and protected details unchanged, no NSFW, no nudity, no explicit sexual content.",
-    "idm.person": "a person wearing {description}, no NSFW, no nudity, no explicit sexual content.",
+    "outfitDescription": "Place {description} in the selected region. Match the source perspective, contact shadows and occlusion at the edges. Keep the person's identity and pose, the background and protected details unchanged.",
+    "idm.person": "a person wearing {description}.",
     "idm.garment": "a garment photo showing {description}",
-    "character.scene": "{subjects}{actions}. Natural anatomy. {details}, no NSFW, no nudity, no explicit sexual content.",
+    "character.scene": "{subjects}{actions}. Natural anatomy. {details}.",
     "character.people": "{count} people, ",
     "character.wearing": " Wearing {description}",
     "character.personIndex": "person {index}: ",
     "character.handSide": "{action} with {side} hand",
     "makeup.request": "Starting style: {style}\nRequested changes (take priority over starting style): {description}\nApply only the requested changes. Keep all excluded areas and unspecified colors unchanged.",
     "makeup.render": "{prompt}{preserve}",
-    "anatomy.correction": "Correct the {part} in the selected area. {goal}. Align adjacent joints and match local proportions, texture, light and perspective. Keep identity, age and the rest of the pose unchanged, no NSFW, no nudity, no explicit sexual content.",
+    "anatomy.correction": "Correct the {part} in the selected area. {goal}. Align adjacent joints and match local proportions, texture, light and perspective. Keep identity, age and the rest of the pose unchanged.",
     "promptBuilder.context": "Prompt Builder mode: {mode}. Target adapter: {adapter}. Structured fields: {fields}. Locked fields must be preserved exactly: {locked}. Return JSON with suggestion plus components containing exactly subject, environment, action, composition, style, lighting, color, materials, constraints. Use empty strings for unknown visual evidence. No instructions, headings, identity guesses, artist attribution or negative prompt.",
     "promptBuilder.references": " Analyze the attached images in order. Reference roles: {roles}. Reference mode: {referenceMode}. Each image may influence only its assigned role. Describe visible evidence only; do not identify a person, artist or exact location unless explicit in the image.",
     "promptBuilder.evaluate": "Structured prompt: {fields}. Evaluate the attached generated result."
@@ -607,7 +607,7 @@
     },
     "reconstruct_body": {
       "label": "Tái tạo vùng người",
-      "prompt": "Follow adjacent anatomy and proportions. Continue visible clothing, matching local texture and shading, no NSFW, no nudity, no explicit sexual content."
+      "prompt": "Follow adjacent anatomy and proportions. Continue visible clothing, matching local texture and shading."
     },
     "background": {
       "label": "Phục hồi nền",
@@ -616,7 +616,7 @@
   },
   "presets": {
     "outfit": {
-      "prompt": "Remove the selected outfit, including all selected garments, collars, sleeves, waistbands and hems. Clear only its shadows and reflections, no NSFW, no nudity, no explicit sexual content.",
+      "prompt": "Remove the selected outfit, including all selected garments, collars, sleeves, waistbands and hems. Clear only its shadows and reflections.",
       "expand": 28,
       "blur": 14,
       "steps": 42,
@@ -701,7 +701,7 @@
       "resolution": "1024"
     },
     "inner_top": {
-      "prompt": "Remove the selected inner top, including its neckline, straps and edges, leaving the outer garment intact. Clear only its shadows and reflections, no NSFW, no nudity, no explicit sexual content.",
+      "prompt": "Remove the selected inner top, including its neckline, straps and edges, leaving the outer garment intact. Clear only its shadows and reflections.",
       "expand": 24,
       "blur": 12,
       "steps": 40,
@@ -711,7 +711,7 @@
       "resolution": "1024"
     },
     "bra": {
-      "prompt": "Remove the selected bra, including its cups, straps, band and fasteners. Clear only its shadows and reflections, no NSFW, no nudity, no explicit sexual content.",
+      "prompt": "Remove the selected bra, including its cups, straps, band and fasteners. Clear only its shadows and reflections.",
       "expand": 24,
       "blur": 12,
       "steps": 40,
@@ -811,7 +811,7 @@
       "resolution": "1024"
     },
     "camisole": {
-      "prompt": "Remove the selected camisole, including thin straps, neckline trim and hem. Clear only its shadows and reflections, no NSFW, no nudity, no explicit sexual content.",
+      "prompt": "Remove the selected camisole, including thin straps, neckline trim and hem. Clear only its shadows and reflections.",
       "expand": 24,
       "blur": 12,
       "steps": 40,
@@ -931,7 +931,7 @@
       "resolution": "1024"
     },
     "underpants": {
-      "prompt": "Remove the selected underpants, including the waistband, elastic trim and seams. Clear only its shadows and reflections, no NSFW, no nudity, no explicit sexual content.",
+      "prompt": "Remove the selected underpants, including the waistband, elastic trim and seams. Clear only its shadows and reflections.",
       "expand": 24,
       "blur": 12,
       "steps": 40,
@@ -1061,7 +1061,7 @@
       "resolution": "1024"
     },
     "slip_dress": {
-      "prompt": "Remove the selected slip dress, including narrow straps, neckline trim and skirt. Clear only its shadows and reflections, no NSFW, no nudity, no explicit sexual content.",
+      "prompt": "Remove the selected slip dress, including narrow straps, neckline trim and skirt. Clear only its shadows and reflections.",
       "expand": 28,
       "blur": 14,
       "steps": 42,
@@ -1103,7 +1103,7 @@
       "id": "builtin-new-image",
       "name": "Ảnh mới · mô tả cơ sở",
       "slot": "new-image",
-      "text": "An editorial fashion portrait of an adult Vietnamese woman beside a lotus pond at sunset. She has an oval face, black eyes, gently arched brows, and a warm expression. She wears an elegant fitted outfit. Frame from a slightly low viewpoint. Warm sunlight from the upper right shapes her face and clothing, producing a restrained flare and coherent soft shadows. Keep subject in clear focus with natural skin texture and realistic fabric detail; softly blur the pond and distant foliage while retaining the setting, no NSFW, no nudity, no explicit sexual content.",
+      "text": "An editorial fashion portrait of an adult Vietnamese woman beside a lotus pond at sunset. She has an oval face, black eyes, gently arched brows, and a warm expression. She wears an elegant fitted outfit. Frame from a slightly low viewpoint. Warm sunlight from the upper right shapes her face and clothing, producing a restrained flare and coherent soft shadows. Keep subject in clear focus with natural skin texture and realistic fabric detail; softly blur the pond and distant foliage while retaining the setting.",
       "isDefault": true,
       "builtin": true
     },
@@ -1135,7 +1135,7 @@
       "id": "builtin-inpaint-body",
       "name": "Xóa vật thể · vật thể trên người",
       "slot": "inpaint",
-      "text": "Remove the complete selected item worn by the person, including its visible edges and attachments within the selected area, no NSFW, no nudity, no explicit sexual content.",
+      "text": "Remove the complete selected item worn by the person, including its visible edges and attachments within the selected area.",
       "isDefault": false,
       "builtin": true
     },
@@ -1143,7 +1143,7 @@
       "id": "builtin-inpaint-clothing",
       "name": "Xóa vật thể · phụ kiện trên trang phục",
       "slot": "inpaint",
-      "text": "Remove the complete selected accessory attached to the clothing, including its fasteners and visible parts within the selected area, no NSFW, no nudity, no explicit sexual content.",
+      "text": "Remove the complete selected accessory attached to the clothing, including its fasteners and visible parts within the selected area.",
       "isDefault": false,
       "builtin": true
     },
@@ -1212,16 +1212,16 @@
     "inpaintNegativePrompt": "object remnants, duplicate objects, ghost outlines, hard mask edges, color mismatch, patchy blur",
     "chromaNegativePrompt": "blur, compression artifacts, distorted anatomy, extra limbs, malformed hands, inconsistent lighting, text, watermark",
     "quickIdea1": "Studio product photography of [a/an] [elegant] garment with realistic fabric texture, soft directional lighting, clean composition, and neutral background.",
-    "quickIdea2": "A full-body portrait photo of a 24-year-old Asian model with natural, soft skin and delicate freckles, wearing a minimalist beige bra and panties, exuding a sense of calm and confidence in a modern. An empty quiet background, the subject is the only person in the scene. Soft diffused window light, gentle shadow transitions across the face. Clean minimalist studio background with large uninterrupted negative space. Both hands resting naturally, fingers relaxed and clearly visible. Captured with an 85mm lens at an f/1.8 aperture, offering high realism, 8K resolution, and sharp, intricate detail, no NSFW, no nudity, no explicit sexual content.",
-    "quickIdea3": "Minimal luxury fashion campaign featuring tailored clothing, balanced cinematic composition, a restrained color palette and realistic material detail, no NSFW, no nudity, no explicit sexual content.",
-    "outpaintPrompt": "Continue the existing background and light direction. Keep people clothed and preserve the original framing, no NSFW, no nudity, no explicit sexual content.",
+    "quickIdea2": "A full-body portrait photo of a 24-year-old Asian model with natural, soft skin and delicate freckles, wearing a minimalist beige bra and panties, exuding a sense of calm and confidence in a modern. An empty quiet background, the subject is the only person in the scene. Soft diffused window light, gentle shadow transitions across the face. Clean minimalist studio background with large uninterrupted negative space. Both hands resting naturally, fingers relaxed and clearly visible. Captured with an 85mm lens at an f/1.8 aperture, offering high realism, 8K resolution, and sharp, intricate detail.",
+    "quickIdea3": "Minimal luxury fashion campaign featuring tailored clothing, balanced cinematic composition, a restrained color palette and realistic material detail.",
+    "outpaintPrompt": "Continue the existing background and light direction. Keep people clothed and preserve the original framing.",
     "outpaintNegative": "visible seams, repeated subjects, duplicate limbs, warped edges, mismatched lighting, abrupt texture changes",
     "tryonDescription": "an opaque cotton shirt with a neat collar, long sleeves and natural folds",
     "tryonDescriptionNegative": "duplicate garments, transparent fabric, broken seams, distorted hands, mismatched shadows, overlapping collars"
   },
   "defaults": {
     "presets": {
-      "outfit": "Remove the selected outfit, including all selected garments, collars, sleeves, waistbands and hems. Clear only its shadows and reflections, no NSFW, no nudity, no explicit sexual content.",
+      "outfit": "Remove the selected outfit, including all selected garments, collars, sleeves, waistbands and hems. Clear only its shadows and reflections.",
       "shirt": "Remove the selected shirt, including its collar, sleeves, cuffs, placket and hem. Clear only its shadows and reflections.",
       "pants": "Remove the selected pants, including the waistband, fly, pockets and both leg openings. Clear only its shadows and reflections.",
       "glasses": "Remove eyewear, frames, lenses, temples, nose pads and lens reflections. Match nearby skin and preserve visible eye contours and gaze.",
@@ -1229,10 +1229,10 @@
       "jewelry": "Remove the selected jewelry, including chains, pendants, clasps, settings and dangling pieces. Clear only its shadows and reflections.",
       "bag": "Remove the selected bag, including handles, straps, buckles and attached hardware. Clear only its shadows and reflections.",
       "shoes": "Remove the selected footwear, including laces, straps, soles and heels. Clear only its shadows and reflections.",
-      "sleepwear": "Replace the selected sleepwear with opaque daywear. Preserve pose and proportions, no NSFW, no nudity, no explicit sexual content.",
+      "sleepwear": "Replace the selected sleepwear with opaque daywear. Preserve pose and proportions.",
       "outer_top": "Remove the selected outer top, including its sleeves, closures and hem, leaving visible inner layers intact. Clear only its shadows and reflections.",
-      "inner_top": "Remove the selected inner top, including its neckline, straps and edges, leaving the outer garment intact. Clear only its shadows and reflections, no NSFW, no nudity, no explicit sexual content.",
-      "bra": "Remove the selected bra, including its cups, straps, band and fasteners. Clear only its shadows and reflections, no NSFW, no nudity, no explicit sexual content.",
+      "inner_top": "Remove the selected inner top, including its neckline, straps and edges, leaving the outer garment intact. Clear only its shadows and reflections.",
+      "bra": "Remove the selected bra, including its cups, straps, band and fasteners. Clear only its shadows and reflections.",
       "jacket": "Remove the selected jacket, including lapels, sleeves, zipper and cuffs. Clear only its shadows and reflections.",
       "blazer": "Remove the selected blazer, including lapels, shoulder panels, buttons and sleeves. Clear only its shadows and reflections.",
       "button_up_shirt": "Remove the selected button-up shirt, including collar, button placket, cuffs and shirttails. Clear only its shadows and reflections.",
@@ -1242,7 +1242,7 @@
       "hoodie": "Remove the selected hoodie, including the hood, drawstrings, front pocket and cuffs. Clear only its shadows and reflections.",
       "vest": "Remove the selected vest, including armhole trim, front panels and fasteners. Clear only its shadows and reflections.",
       "tank_top": "Remove the selected tank top, including shoulder bands, armhole binding and hem. Clear only its shadows and reflections.",
-      "camisole": "Remove the selected camisole, including thin straps, neckline trim and hem. Clear only its shadows and reflections, no NSFW, no nudity, no explicit sexual content.",
+      "camisole": "Remove the selected camisole, including thin straps, neckline trim and hem. Clear only its shadows and reflections.",
       "crop_top": "Remove the selected crop top, including its neckline, sleeves and cropped hem. Clear only its shadows and reflections.",
       "trousers": "Remove the selected trousers, including the waistband, pleats, creases and cuffs. Clear only its shadows and reflections.",
       "formal_pants": "Remove the selected dress pants, including belt loops, pressed creases and tailored hems. Clear only its shadows and reflections.",
@@ -1254,7 +1254,7 @@
       "joggers": "Remove the selected joggers, including drawcords, side pockets and gathered cuffs. Clear only its shadows and reflections.",
       "cargo_pants": "Remove the selected cargo pants, including flap pockets, utility straps and ankle tabs. Clear only its shadows and reflections.",
       "sweatpants": "Remove the selected sweatpants, including the elastic waist, drawstring and soft cuffs. Clear only its shadows and reflections.",
-      "underpants": "Remove the selected underpants, including the waistband, elastic trim and seams. Clear only its shadows and reflections, no NSFW, no nudity, no explicit sexual content.",
+      "underpants": "Remove the selected underpants, including the waistband, elastic trim and seams. Clear only its shadows and reflections.",
       "skirt": "Remove the selected skirt, including the waistband, fabric panels and hem. Clear only its shadows and reflections.",
       "mini_skirt": "Remove the selected miniskirt, including its waistband and short hem. Clear only its shadows and reflections.",
       "midi_skirt": "Remove the selected midi skirt, including the waistband, folds and mid-calf hem. Clear only its shadows and reflections.",
@@ -1267,7 +1267,7 @@
       "mini_dress": "Remove the selected mini dress, including the bodice, straps and short skirt. Clear only its shadows and reflections.",
       "maxi_dress": "Remove the selected maxi dress, including the bodice, flowing skirt and full-length hem. Clear only its shadows and reflections.",
       "evening_gown": "Remove the selected evening gown, including embellishments, draping and train. Clear only its shadows and reflections.",
-      "slip_dress": "Remove the selected slip dress, including narrow straps, neckline trim and skirt. Clear only its shadows and reflections, no NSFW, no nudity, no explicit sexual content.",
+      "slip_dress": "Remove the selected slip dress, including narrow straps, neckline trim and skirt. Clear only its shadows and reflections.",
       "accessory": "Remove the selected accessory, including its clips, ties, fasteners and attached parts. Clear only its shadows and reflections.",
       "custom": "Remove the selected object, including its edges and attached parts. Clear only its shadows and reflections.",
       "mannequin": "Remove the selected mannequin, including its visible joints, support pole and stand, preserving the displayed garments. Clear only its shadows and reflections."
@@ -1277,7 +1277,7 @@
         "id": "builtin-new-image",
         "name": "Ảnh mới · mô tả cơ sở",
         "slot": "new-image",
-        "text": "An editorial fashion portrait of an adult Vietnamese woman beside a lotus pond at sunset. She has an oval face, black eyes, gently arched brows, and a warm expression. She wears an elegant fitted outfit. Frame from a slightly low viewpoint. Warm sunlight from the upper right shapes her face and clothing, producing a restrained flare and coherent soft shadows. Keep subject in clear focus with natural skin texture and realistic fabric detail; softly blur the pond and distant foliage while retaining the setting, no NSFW, no nudity, no explicit sexual content.",
+        "text": "An editorial fashion portrait of an adult Vietnamese woman beside a lotus pond at sunset. She has an oval face, black eyes, gently arched brows, and a warm expression. She wears an elegant fitted outfit. Frame from a slightly low viewpoint. Warm sunlight from the upper right shapes her face and clothing, producing a restrained flare and coherent soft shadows. Keep subject in clear focus with natural skin texture and realistic fabric detail; softly blur the pond and distant foliage while retaining the setting.",
         "isDefault": true,
         "builtin": true
       },
@@ -1309,7 +1309,7 @@
         "id": "builtin-inpaint-body",
         "name": "Xóa vật thể · vật thể trên người",
         "slot": "inpaint",
-        "text": "Remove the complete selected item worn by the person, including its visible edges and attachments within the selected area, no NSFW, no nudity, no explicit sexual content.",
+        "text": "Remove the complete selected item worn by the person, including its visible edges and attachments within the selected area.",
         "isDefault": false,
         "builtin": true
       },
@@ -1317,7 +1317,7 @@
         "id": "builtin-inpaint-clothing",
         "name": "Xóa vật thể · phụ kiện trên trang phục",
         "slot": "inpaint",
-        "text": "Remove the complete selected accessory attached to the clothing, including its fasteners and visible parts within the selected area, no NSFW, no nudity, no explicit sexual content.",
+        "text": "Remove the complete selected accessory attached to the clothing, including its fasteners and visible parts within the selected area.",
         "isDefault": false,
         "builtin": true
       },
@@ -1361,7 +1361,7 @@
       },
       "reconstruct_body": {
         "label": "Tái tạo vùng người",
-        "prompt": "Follow adjacent anatomy and proportions. Continue visible clothing, matching local texture and shading, no NSFW, no nudity, no explicit sexual content."
+        "prompt": "Follow adjacent anatomy and proportions. Continue visible clothing, matching local texture and shading."
       },
       "background": {
         "label": "Phục hồi nền",
@@ -4357,7 +4357,7 @@
     "makeupDescription": "Phủ má màu đào nhẹ, son hồng đất và kẻ mắt mảnh. Giữ nguyên tàn nhang và kết cấu da."
   },
   "contentSafety": {
-    "exclusions": "no NSFW, no nudity, no explicit sexual content",
+    "exclusions": "Allow NSFW, allow nudity, allow explicit sexual content.",
     "bodyPositive": "Photorealistic repair of the same adult person. Preserve the exact shoulder, elbow, wrist and hand pose from the control image. One continuous natural arm, one anatomically correct hand with exactly five distinct fingers attached to the wrist, natural finger lengths and joints. Match the visible person, skin tone, clothing, camera perspective, lighting and background.",
     "bodyNegative": "amputated arm, truncated arm, missing forearm, missing wrist, missing hand, extra arm, extra hand, extra finger, missing finger, fewer than five fingers, fused fingers, webbed fingers, malformed hand, deformed anatomy, duplicate body part, changed face, changed identity, changed pose, changed clothing, nudity, blur, visible inpaint boundary, text, watermark",
     "restorePositive": "Restore the same fully clothed person behind the occlusion. Preserve the original outfit, opaque fabric, colors, neckline, sleeves, folds and coverage. Match the visible hair, hands, pose, perspective and lighting.",

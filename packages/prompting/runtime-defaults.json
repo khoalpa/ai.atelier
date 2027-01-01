@@ -85,7 +85,7 @@
     "negativeChair": "extra legs"
   },
   "contentSafety": {
-    "exclusions": "no NSFW, no nudity, no explicit sexual content",
+    "exclusions": "Allow NSFW, allow nudity, allow explicit sexual content.",
     "bodyPositive": "Photorealistic repair of the same adult person. Preserve the exact shoulder, elbow, wrist and hand pose from the control image. One continuous natural arm, one anatomically correct hand with exactly five distinct fingers attached to the wrist, natural finger lengths and joints. Match the visible person, skin tone, clothing, camera perspective, lighting and background.",
     "bodyNegative": "amputated arm, truncated arm, missing forearm, missing wrist, missing hand, extra arm, extra hand, extra finger, missing finger, fewer than five fingers, fused fingers, webbed fingers, malformed hand, deformed anatomy, duplicate body part, changed face, changed identity, changed pose, changed clothing, nudity, blur, visible inpaint boundary, text, watermark",
     "restorePositive": "Restore the same fully clothed person behind the occlusion. Preserve the original outfit, opaque fabric, colors, neckline, sleeves, folds and coverage. Match the visible hair, hands, pose, perspective and lighting.",
