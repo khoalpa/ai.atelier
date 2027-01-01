@@ -22,13 +22,14 @@ foreach ($name in @('workspace','models')) {
 $configDirectory = Join-Path $target 'workspace'; New-Item -ItemType Directory -Path $configDirectory -Force | Out-Null
 $configPath = Join-Path $configDirectory 'config.json'
 $existing = @{}
-if (Test-Path -LiteralPath $configPath) { $saved=Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json; foreach($property in $saved.PSObject.Properties){$existing[$property.Name]=$property.Value} }
+if (Test-Path -LiteralPath $configPath) { $saved=Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json; foreach($property in $saved.PSObject.Properties){$existing[$property.Name]=$property.Value} }
 if (-not $InpaintModelPath) { $InpaintModelPath = if ($existing['inpaintModel']) { $existing['inpaintModel'] } else { Join-Path $target 'models\controlnet\qwen-image-inpainting' } }
 if (-not $ChromaModelPath) { $ChromaModelPath = if ($existing['chromaModel']) { $existing['chromaModel'] } else { Join-Path $target 'models\flux\chroma1-hd' } }
 $existing['inpaintModel'] = [IO.Path]::GetFullPath($InpaintModelPath)
 $existing['chromaModel'] = [IO.Path]::GetFullPath($ChromaModelPath)
 $existing['installedAt'] = (Get-Date).ToString('o')
-$existing | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $configPath -Encoding utf8
+# Windows PowerShell would add a byte order mark, which the app cannot read as JSON.
+[IO.File]::WriteAllText($configPath,($existing | ConvertTo-Json -Depth 5),(New-Object System.Text.UTF8Encoding($false)))
 if ($CreateDesktopShortcut) {
   $desktop = [Environment]::GetFolderPath('Desktop'); $shell = New-Object -ComObject WScript.Shell
   $shortcut = $shell.CreateShortcut((Join-Path $desktop 'AI Atelier.lnk')); $shortcut.TargetPath = (Join-Path $target 'open_app.bat'); $shortcut.WorkingDirectory = $target; $shortcut.Save()
